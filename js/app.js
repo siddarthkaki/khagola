@@ -1,0 +1,1401 @@
+/**
+ * Jyotisha Siddhanta Planetarium — Interactive Application Controller
+ *
+ * Connects:
+ *   - Browser-native NASA SPICE reader (kernels/de432s.bsp + latest_leapseconds.tls)
+ *   - JyotishaEngine (Panchanga, Ayanamsa, Sunrise/Vasara, True/Mean Rahu-Ketu)
+ *   - PlanetariumScene (Interactive Three.js 3D planetarium)
+ *   - Desktop & Mobile responsive controls, timeline playback, and guided presets
+ */
+
+import { SpiceLSK, SpiceSPK, SEC_PER_DAY } from './spice-reader.js';
+import {
+  JyotishaEngine,
+  AYANAMSA_SYSTEMS,
+  OBSERVER_PRESETS,
+  ASTRONOMICAL_PRESETS,
+  getObserverLocalTime,
+  formatDMS,
+} from './jyotisha-engine.js';
+import { PlanetariumScene } from './planetarium-scene.js';
+import { GLOSSARY_CATEGORIES, GLOSSARY_TERMS, normalizeGlossaryQuery } from './glossary-db.js';
+
+const $ = (id) => document.getElementById(id);
+
+const CONCEPT_TIPS = {
+  overview: {
+    badge: 'Geocentric Ecliptic (SPICE)',
+    body: 'Earth sits at center with the Sun and Moon plotted along exact NASA SPICE direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
+  },
+  tithi: {
+    badge: 'tithiḥ (12°) & karaṇam (6°)',
+    body: 'The teal wedge sweeps the ecliptic elongation (λ☽ − λ☉) from the Sun to the Moon. Each 12° spoke is one tithiḥ (each 6° is one karaṇam) — completely invariant to ayanāṁśaḥ!',
+  },
+  nakshatra: {
+    badge: '12 rāśayaḥ (Gold) & 27 nakṣatrāṇi (Cyan)',
+    body: 'Inner gold ring = 12 rāśayaḥ (30° each, gold ray from Sun). Outer cyan ring = 27 nakṣatrāṇi (13°20′ each, cyan ray from Moon). Green arc = ~24.2° ayanāṁśaḥ offset from the Vernal Equinox.',
+  },
+  yoga: {
+    badge: 'yogaḥ = (λ☉ + λ☽) mod 360°',
+    body: 'The magenta ray points to the geometric sum of the Sun’s and Moon’s sidereal longitudes around the 27-sector circle — moving ~14.2° per day (roughly one yogaḥ per ~22.5 hours).',
+  },
+  vasara: {
+    badge: 'vāsaraḥ (Sunrise-to-Sunrise)',
+    body: 'Watch the cyan observer pin rotate across Earth’s dawn terminator. Traditional Vedic vāsaraḥ begins at local sunrise, not midnight — try stepping hours around dawn!',
+  },
+  nodes: {
+    badge: 'rāhuḥ ☊ & ketuḥ ☋ (Orbital Nodes)',
+    body: 'The Moon’s ~5.14°-tilted orbital plane pierces the Ecliptic along the purple dashed Line of Nodes. Eclipses happen only when amāvāsyā or pūrṇimā occurs near rāhuḥ or ketuḥ!',
+  },
+};
+
+const STORAGE_LOC_KEY = 'jyotisha.observer.v1';
+const STORAGE_AUTO_GEO_KEY = 'jyotisha.geoAuto.v1';
+const STORAGE_SCRIPT_KEY = 'jyotisha.script.v1';
+const STORAGE_LABEL_SCALE_KEY = 'jyotisha.labelScale.v1';
+
+const DEFAULT_LABEL_SCALES = {
+  iast: 1.0,
+  deva: 1.25,
+};
+
+const state = {
+  spk: null,
+  lsk: null,
+  engine: null,
+  scene: null,
+  et: 0,
+  minEt: -1579435200,
+  maxEt: 1577966400,
+  playing: false,
+  direction: 1, // +1 forward, -1 reverse
+  speedSecPerSec: 86400, // default 1 day/sec
+  focusMode: 'overview',
+  scriptMode: 'iast', // 'deva' | 'iast'
+  labelScales: { ...DEFAULT_LABEL_SCALES },
+  ayanamsa: 'lahiri',
+  topocentric: false,
+  observer: { ...OBSERVER_PRESETS[0] },
+  geoAutoPoll: false,
+  geoWatchId: null,
+  glossaryCat: 'all',
+  lastSunriseDate: null,
+  lastFrameMs: 0,
+  lastUiUpdateMs: 0,
+  lastBoundaryCalcMs: 0,
+  pendingEnsure: false,
+  sheetHeightPx: null, // mobile free-drag overlay drawer height in px
+  sheetHeightRatio: 0.38,
+  sheetDragging: false,
+  sheetSuppressTabClick: false,
+};
+
+// ---------------------------------------------------------------------------
+// Formatting Helpers (DST-Aware IANA Local Time)
+// ---------------------------------------------------------------------------
+
+function formatTimeForObserver(date, observer) {
+  if (!date) return '—';
+  const lt = getObserverLocalTime(date, observer);
+  return `${String(lt.hour).padStart(2, '0')}:${String(lt.minute).padStart(2, '0')}`;
+}
+
+function formatDateTimeForObserver(date, observer) {
+  if (!date) return '—';
+  const lt = getObserverLocalTime(date, observer);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const mo = months[lt.month - 1];
+  return `${lt.year} ${mo} ${String(lt.day).padStart(2, '0')} ${String(lt.hour).padStart(2, '0')}:${String(lt.minute).padStart(2, '0')} ${lt.tzName}`;
+}
+
+function formatLatLonShort(lat, lon) {
+  const ns = lat >= 0 ? 'N' : 'S';
+  const ew = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(2)}°${ns}, ${Math.abs(lon).toFixed(2)}°${ew}`;
+}
+
+function formatDinamana(mins) {
+  if (mins == null) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+function formatUtcIsoShort(date) {
+  return date.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}
+
+function toDatetimeLocalUtc(date) {
+  return date.toISOString().slice(0, 16);
+}
+
+function renderMoonPhaseSVG(elongationDeg) {
+  const svg = $('moon-phase-svg');
+  if (!svg) return;
+  const r = 16;
+  const cx = 20, cy = 20;
+  const rad = (elongationDeg * Math.PI) / 180;
+  const waxing = elongationDeg <= 180;
+  const cosE = Math.cos(rad);
+  const rx = Math.abs(cosE) * r;
+
+  // Lit hemisphere path
+  const sweepOuter = waxing ? 1 : 0;
+  const sweepInner = waxing ? (cosE >= 0 ? 0 : 1) : (cosE >= 0 ? 1 : 0);
+
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="#15203a" stroke="rgba(180,210,255,0.4)" stroke-width="1.2"/>
+    <path d="M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweepOuter} ${cx} ${cy + r} A ${rx.toFixed(2)} ${r} 0 0 ${sweepInner} ${cx} ${cy - r} Z" fill="#f5e6be"/>
+  `;
+}
+
+// ---------------------------------------------------------------------------
+// Initialization
+// ---------------------------------------------------------------------------
+
+async function init() {
+  const statusEl = $('loading-status');
+  const progressEl = $('loading-progress');
+
+  try {
+    progressEl.style.width = '25%';
+    statusEl.innerHTML = 'Parsing NASA leapseconds kernel (<code>latest_leapseconds.tls</code>)…';
+    state.lsk = await SpiceLSK.fromUrl('kernels/latest_leapseconds.tls');
+
+    progressEl.style.width = '55%';
+    statusEl.innerHTML = 'Reading DAF/SPK header from <code>kernels/de432s.bsp</code>…';
+    state.spk = await SpiceSPK.fromUrl('kernels/de432s.bsp');
+    [state.minEt, state.maxEt] = state.spk.getCoverage();
+
+    // Start at current time clamped inside DE432s coverage (1950–2050)
+    const nowEt = state.lsk.dateToEt(Date.now());
+    state.et = clampEt(nowEt);
+
+    progressEl.style.width = '82%';
+    statusEl.innerHTML = 'Streaming Chebyshev ephemeris window around current epoch…';
+    await state.spk.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY);
+
+    // Ensure self-hosted Noto Serif / Devanagari / Noto Sans fonts are ready before rendering 3D canvas labels
+    if (document.fonts && document.fonts.load) {
+      await Promise.allSettled([
+        document.fonts.load('600 24px "Noto Serif"'),
+        document.fonts.load('600 24px "Noto Serif Devanagari"'),
+        document.fonts.load('500 18px "Noto Sans"'),
+      ]);
+      await document.fonts.ready;
+    }
+
+    state.engine = new JyotishaEngine(state.spk, state.lsk);
+    restoreLocationPreferences();
+    state.scene = new PlanetariumScene($('planetarium-canvas'), state.scriptMode, getActiveLabelScale());
+
+    populateStaticControls();
+    bindEvents();
+    applyScriptMode(state.scriptMode, false);
+    // Keep the floating concept tip collapsed by default on compact mobile screens
+    if (isMobileViewport()) {
+      $('concept-hud').classList.add('collapsed');
+      $('btn-hud-collapse').textContent = '+';
+      syncMobileSheetLayout(false);
+    }
+    updateSpiceBadge();
+    setFocusMode('overview', false);
+    refreshFrame(true);
+    initAutoGeolocation();
+
+    progressEl.style.width = '100%';
+    setTimeout(() => {
+      $('loading-overlay').classList.add('hidden');
+      state.scene.resize();
+    }, 180);
+
+    // Expose debug handle for automated verification
+    window.__JYOTISHA__ = { state, jumpToUtcIso, refreshFrame, setMobileSheetHeight, setLabelScale };
+
+    state.lastFrameMs = performance.now();
+    requestAnimationFrame(animate);
+  } catch (err) {
+    console.error('[Jyotisha Init Error]', err);
+    statusEl.innerHTML = `<span style="color:#ff8a8a">Failed to load SPICE kernels:</span> ${err.message}<br/><small>Serve via <code>python3 server.py</code> (HTTP) rather than opening <code>file://</code> directly.</small>`;
+  }
+}
+
+function clampEt(et) {
+  return Math.max(state.minEt + 86400, Math.min(state.maxEt - 86400, et));
+}
+
+function updateSpiceBadge() {
+  const spk = state.spk;
+  const kb = (spk.bytesFetched / 1024).toFixed(0);
+  const totalMb = (spk.fileSize / (1024 * 1024)).toFixed(1);
+  const modeStr = spk.fullBuffer ? 'Full RAM' : 'HTTP Range';
+  $('spice-info-text').innerHTML =
+    `Kernel: <strong>${spk.fileMeta.ifn || 'de432s.bsp'}</strong> (${spk.segments.length} SPK Type 2 segments)<br/>` +
+    `Coverage: <strong>1949-12-14 → 2050-01-02</strong><br/>` +
+    `Mode: <strong>${modeStr}</strong> — fetched <strong>${kb} KB</strong> of ${totalMb} MB<br/>` +
+    `Aberration: <strong>LT+S</strong> (Apparent) &amp; <strong>NONE</strong> (Osculating Nodes)`;
+  const btn = $('btn-preload-full');
+  if (spk.fullBuffer) {
+    btn.textContent = 'Full Kernel Loaded ✓';
+    btn.disabled = true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Core Simulation Loop & Prefetch
+// ---------------------------------------------------------------------------
+
+async function ensureWindowAround(et) {
+  if (state.spk.fullBuffer) return;
+  const span = Math.max(45 * SEC_PER_DAY, Math.abs(state.speedSecPerSec) * 8);
+  const t0 = Math.max(state.minEt, et - span);
+  const t1 = Math.min(state.maxEt, et + span);
+  if (!state.spk.isCached(t0) || !state.spk.isCached(t1) || !state.spk.isCached(et)) {
+    if (state.pendingEnsure) return;
+    state.pendingEnsure = true;
+    try {
+      await state.spk.ensureWindow(t0, t1);
+      updateSpiceBadge();
+    } finally {
+      state.pendingEnsure = false;
+    }
+  }
+}
+
+function animate(nowMs) {
+  requestAnimationFrame(animate);
+  const dtSec = Math.min(0.1, (nowMs - state.lastFrameMs) / 1000);
+  state.lastFrameMs = nowMs;
+
+  if (state.playing && !state.pendingEnsure) {
+    const nextEt = clampEt(state.et + state.direction * state.speedSecPerSec * dtSec);
+    if (state.spk.isCached(nextEt) && state.spk.isCached(nextEt - 14 * SEC_PER_DAY) && state.spk.isCached(nextEt + 14 * SEC_PER_DAY)) {
+      state.et = nextEt;
+      const calcBounds = (nowMs - state.lastBoundaryCalcMs) > 650;
+      const updateUi = (nowMs - state.lastUiUpdateMs) > 90;
+      refreshFrame(calcBounds, updateUi);
+      if (calcBounds) state.lastBoundaryCalcMs = nowMs;
+      if (updateUi) state.lastUiUpdateMs = nowMs;
+    }
+    ensureWindowAround(nextEt);
+  }
+
+  if (state.scene) {
+    state.scene.render();
+  }
+}
+
+function refreshFrame(includeBoundaries = true, updateDom = true) {
+  if (!state.engine || !state.spk.isCached(state.et)) return;
+  const snap = state.engine.computeSnapshot(state.et, {
+    ayanamsa: state.ayanamsa,
+    observer: state.observer,
+    topocentric: state.topocentric,
+    includeBoundaries,
+  });
+  state.scene.updateFromSnapshot(snap, state.engine);
+  if (updateDom) renderUI(snap, includeBoundaries);
+}
+
+// ---------------------------------------------------------------------------
+// DOM Rendering
+// ---------------------------------------------------------------------------
+
+function renderUI(snap, hasBoundaries) {
+  const { panchanga: p, sun, moon, nodes, dateUtc, localTime, udaya } = snap;
+  const obs = state.observer;
+  const isDeva = state.scriptMode === 'deva';
+  state.lastSunriseDate = p.vasara.sunriseDate || null;
+
+  // Observer Location Displays
+  const shortName = obs.short || obs.name;
+  $('topbar-loc-label').textContent = shortName;
+  $('p-loc-name').textContent = obs.name;
+  $('p-loc-coords').textContent = `${formatLatLonShort(obs.lat, obs.lon)} • ${localTime.tzName}${state.topocentric ? ' • Topocentric' : ''}`;
+
+  if (udaya) {
+    const srStr = formatTimeForObserver(udaya.sunriseDate, obs);
+    const diffTag = udaya.differsFromCurrentTithi ? ' (differs from now!)' : '';
+    const udayaTithiLabel = isDeva
+      ? (udaya.tithi.index === 14 || udaya.tithi.index === 29 ? udaya.tithi.deva : `${udaya.tithi.pakshaDevaStem}-${udaya.tithi.deva}`)
+      : (udaya.tithi.index === 14 || udaya.tithi.index === 29 ? udaya.tithi.name : `${udaya.tithi.pakshaStem}-${udaya.tithi.name}`);
+    $('val-udaya-summary').textContent =
+      `${isDeva ? 'उदयतिथिः' : 'udaya-tithiḥ'} (${srStr}) — ${udayaTithiLabel}${diffTag}`;
+  } else {
+    $('val-udaya-summary').textContent = isDeva ? 'सूर्योदयः —' : 'sūryodayaḥ —';
+  }
+
+  // Timeline readouts
+  $('time-display-local').textContent = formatDateTimeForObserver(dateUtc, obs);
+  $('time-display-utc').textContent = formatUtcIsoShort(dateUtc);
+  const dtVal = toDatetimeLocalUtc(dateUtc);
+  if (document.activeElement !== $('datetime-picker')) $('datetime-picker').value = dtVal;
+  if (document.activeElement !== $('m-datetime-picker')) $('m-datetime-picker').value = dtVal;
+
+  const tithiText = isDeva
+    ? (p.tithi.index === 14 || p.tithi.index === 29 ? p.tithi.deva : `${p.tithi.pakshaDevaStem}-${p.tithi.deva}`)
+    : (p.tithi.index === 14 || p.tithi.index === 29 ? p.tithi.name : `${p.tithi.pakshaStem}-${p.tithi.name}`);
+  const nakText = isDeva ? p.nakshatra.deva : p.nakshatra.name;
+
+  // Mobile live pill
+  $('mobile-pill-tithi').textContent = tithiText;
+  $('mobile-pill-nak').textContent = `${nakText} ${isDeva ? 'पा' : 'P'}${p.nakshatra.pada}`;
+
+  // 1. Tithi
+  $('val-tithi-name').textContent = tithiText;
+  $('val-tithi-sub').textContent = `${isDeva ? p.tithi.pakshaDeva : p.tithi.paksha} (${p.tithi.pakshaEn}) • ${isDeva ? 'तिथिः' : 'tithiḥ'} ${p.tithi.index + 1}/30 (${(p.tithi.progress * 100).toFixed(1)}%)`;
+  $('val-tithi-angle').textContent = `Δλ = ${p.tithi.elongationDeg.toFixed(2)}°`;
+  $('bar-tithi').style.width = `${(p.tithi.progress * 100).toFixed(1)}%`;
+  $('val-moon-illum').textContent = `${Math.round(moon.illuminationFrac * 100)}% lit`;
+  renderMoonPhaseSVG(p.tithi.elongationDeg);
+  if (hasBoundaries && p.tithi.startDate && p.tithi.endDate) {
+    $('val-tithi-bounds').textContent =
+      `${formatTimeForObserver(p.tithi.startDate, obs)} → ${formatTimeForObserver(p.tithi.endDate, obs)} ${localTime.tzName}`;
+  }
+
+  // 2. Vasara
+  const vasaraText = isDeva ? p.vasara.deva : p.vasara.name;
+  $('val-vasara-name').textContent = vasaraText;
+  $('val-vasara-sub').textContent = `${p.vasara.en} • ${isDeva ? 'अधिपतिः' : 'adhipatiḥ'} — ${isDeva ? p.vasara.lordDeva : p.vasara.lord}`;
+  $('val-sun-alt-badge').textContent = `${p.vasara.isDaytime ? '☀ Day' : '☾ Night'} ${p.vasara.solarAltitudeDeg.toFixed(1)}°`;
+  $('val-sunrise').textContent = `Sunrise ${formatTimeForObserver(p.vasara.sunriseDate, obs)}`;
+  $('val-sunset').textContent = `Sunset ${formatTimeForObserver(p.vasara.sunsetDate, obs)}`;
+  $('val-dinamana').textContent = `Day ${formatDinamana(p.vasara.dinamanaMin)}`;
+
+  const vNotice = $('val-vasara-notice');
+  if (p.vasara.isBeforeSunrise) {
+    vNotice.classList.remove('hidden');
+    vNotice.textContent = `Pre-sunrise in ${shortName} (civil ${p.vasara.civilName}) — Vedic ${isDeva ? 'वासरः' : 'vāsaraḥ'} remains ${vasaraText} until local sunrise at ${formatTimeForObserver(p.vasara.sunriseDate, obs)}.`;
+  } else {
+    vNotice.classList.add('hidden');
+  }
+
+  // 3. Nakshatra
+  $('val-nak-name').textContent = nakText;
+  $('val-nak-sub').textContent = `${isDeva ? 'देवता' : 'devatā'} — ${isDeva ? p.nakshatra.deityDeva : p.nakshatra.deity} • ${p.nakshatra.index + 1}/27`;
+  $('val-nak-pada').textContent = `${isDeva ? 'पादः' : 'pādaḥ'} ${p.nakshatra.pada} / 4`;
+  $('bar-nak').style.width = `${(p.nakshatra.progress * 100).toFixed(1)}%`;
+  $('val-nak-star').textContent = `★ ${p.nakshatra.star}`;
+  if (hasBoundaries && p.nakshatra.startDate && p.nakshatra.endDate) {
+    $('val-nak-bounds').textContent =
+      `${formatTimeForObserver(p.nakshatra.startDate, obs)} → ${formatTimeForObserver(p.nakshatra.endDate, obs)}`;
+  }
+
+  // 4. Yoga
+  $('val-yoga-name').textContent = isDeva ? p.yoga.deva : p.yoga.name;
+  $('val-yoga-sub').textContent = `Combined Sun + Moon arc (${(p.yoga.progress * 100).toFixed(1)}%)`;
+  $('val-yoga-num').textContent = `${p.yoga.number} / 27`;
+  $('bar-yoga').style.width = `${(p.yoga.progress * 100).toFixed(1)}%`;
+  $('val-yoga-sum').textContent = `λ☉+λ☽ = ${p.yoga.sumDeg.toFixed(2)}°`;
+  if (hasBoundaries && p.yoga.startDate && p.yoga.endDate) {
+    $('val-yoga-bounds').textContent =
+      `${formatTimeForObserver(p.yoga.startDate, obs)} → ${formatTimeForObserver(p.yoga.endDate, obs)}`;
+  }
+
+  // 5. Karana
+  $('val-karana-name').textContent = isDeva ? p.karana.deva : p.karana.name;
+  $('val-karana-sub').textContent = `${isDeva ? p.karana.kindDeva : p.karana.kind} • ${(p.karana.progress * 100).toFixed(1)}% complete`;
+  $('val-karana-num').textContent = `${p.karana.number} / 60`;
+  $('bar-karana').style.width = `${(p.karana.progress * 100).toFixed(1)}%`;
+
+  // Sun & Moon Rashi summary
+  $('val-sun-rashi').textContent = isDeva ? sun.rashi.deva : sun.rashi.name;
+  $('val-sun-lon').textContent = `${formatDMS(sun.rashiDeg)} • ${isDeva ? sun.nakshatra.deva : sun.nakshatra.name}`;
+  $('val-moon-rashi').textContent = isDeva ? moon.rashi.deva : moon.rashi.name;
+  $('val-moon-lon').textContent = `${formatDMS(moon.rashiDeg)} • λ=${moon.lonSidDeg.toFixed(2)}°`;
+
+  // Nodes Tab (Rahu & Ketu)
+  $('val-rahu-sid').textContent = `${formatDMS(nodes.rahuTrueSidDeg)} (${isDeva ? nodes.rahuRashi.deva : nodes.rahuRashi.name})`;
+  $('val-rahu-rashi').textContent = `${isDeva ? 'नक्षत्रम्' : 'nakṣatram'} — ${isDeva ? nodes.rahuNak.deva : nodes.rahuNak.name} • Tropical ${nodes.rahuTrueTropDeg.toFixed(2)}°`;
+  $('val-rahu-mean').textContent = `Mean ${isDeva ? 'राहुः' : 'rāhuḥ'} — ${nodes.rahuMeanSidDeg.toFixed(2)}°`;
+  $('val-rahu-diff').textContent = `True−Mean — ${nodes.trueMinusMeanDeg >= 0 ? '+' : ''}${nodes.trueMinusMeanDeg.toFixed(2)}°`;
+
+  $('val-ketu-sid').textContent = `${formatDMS(nodes.ketuTrueSidDeg)} (${isDeva ? nodes.ketuRashi.deva : nodes.ketuRashi.name})`;
+  $('val-ketu-rashi').textContent = `${isDeva ? 'नक्षत्रम्' : 'nakṣatram'} — ${isDeva ? nodes.ketuNak.deva : nodes.ketuNak.name} • Tropical ${nodes.ketuTrueTropDeg.toFixed(2)}°`;
+
+  $('val-inclination').textContent = `${nodes.inclinationDeg.toFixed(3)}°`;
+  $('val-moon-lat').textContent = `${moon.latDeg >= 0 ? '+' : ''}${moon.latDeg.toFixed(2)}°`;
+  $('val-moon-lat-dir').textContent = moon.latDeg >= 0
+    ? `North of Ecliptic (${isDeva ? 'उत्तरः' : 'uttaraḥ'})`
+    : `South of Ecliptic (${isDeva ? 'दक्षिणः' : 'dakṣiṇaḥ'})`;
+  $('val-sun-node-dist').textContent = `${nodes.sunDistToNode.toFixed(2)}° to ${isDeva ? nodes.nearestNodeDeva : nodes.nearestNodeName}`;
+  $('val-sep-3d').textContent = `${moon.sep3dDeg.toFixed(2)}°`;
+  $('val-sep-topo').textContent = `Topocentric (${shortName}) — ${snap.topoSep3dDeg.toFixed(2)}°`;
+  $('val-parallax-delta').textContent = `Δλ ${snap.moonParallaxLonDeg >= 0 ? '+' : ''}${snap.moonParallaxLonDeg.toFixed(2)}°`;
+
+  // Eclipse Banner & Local Visibility Card
+  const eb = $('eclipse-banner');
+  const localEc = $('local-eclipse-card');
+  if (nodes.eclipseStatus) {
+    eb.classList.remove('hidden');
+    const ecLabel = isDeva ? nodes.eclipseStatus.labelDeva : nodes.eclipseStatus.label;
+    const ecNode = isDeva ? nodes.eclipseStatus.nodeDeva : nodes.eclipseStatus.node;
+    $('eclipse-banner-text').textContent = `${ecLabel} near ${ecNode} (geo ${nodes.eclipseStatus.sepDeg.toFixed(2)}° / local ${nodes.eclipseStatus.topoSepDeg.toFixed(2)}°)`;
+    localEc.classList.remove('hidden');
+    localEc.textContent = `📍 Local Eclipse Visibility — ${nodes.eclipseStatus.localNote}`;
+  } else {
+    eb.classList.add('hidden');
+    localEc.classList.add('hidden');
+  }
+
+  // Ayanamsa display
+  const aySys = AYANAMSA_SYSTEMS[state.ayanamsa];
+  $('val-ayanamsa-dms').textContent = `${formatDMS(snap.ayanamsaDeg)} (${snap.ayanamsaDeg.toFixed(4)}°)`;
+  $('val-ayanamsa-desc').textContent = aySys.desc;
+}
+
+// ---------------------------------------------------------------------------
+// Location Management (Manual + Auto-Poll Geolocation)
+// ---------------------------------------------------------------------------
+
+function restoreLocationPreferences() {
+  try {
+    const savedLoc = localStorage.getItem(STORAGE_LOC_KEY);
+    if (savedLoc) {
+      const parsed = JSON.parse(savedLoc);
+      if (parsed && Number.isFinite(parsed.lat) && Number.isFinite(parsed.lon)) {
+        state.observer = parsed;
+      }
+    }
+    state.geoAutoPoll = localStorage.getItem(STORAGE_AUTO_GEO_KEY) === 'true';
+    const savedScript = localStorage.getItem(STORAGE_SCRIPT_KEY);
+    if (savedScript === 'deva' || savedScript === 'iast') {
+      state.scriptMode = savedScript;
+    }
+    const savedScales = localStorage.getItem(STORAGE_LABEL_SCALE_KEY);
+    if (savedScales) {
+      const parsed = JSON.parse(savedScales);
+      if (parsed && typeof parsed === 'object') {
+        if (Number.isFinite(parsed.iast)) state.labelScales.iast = clampLabelScale(parsed.iast);
+        if (Number.isFinite(parsed.deva)) state.labelScales.deva = clampLabelScale(parsed.deva);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clampLabelScale(val) {
+  return Math.round(Math.max(0.7, Math.min(1.65, Number(val) || 1.0)) * 100) / 100;
+}
+
+function getActiveLabelScale() {
+  return state.labelScales[state.scriptMode] ?? DEFAULT_LABEL_SCALES[state.scriptMode] ?? 1.0;
+}
+
+function syncLabelSizeUI() {
+  const sc = getActiveLabelScale();
+  const pct = `${Math.round(sc * 100)}%`;
+  const scriptLabel = state.scriptMode === 'deva' ? 'देव' : 'IAST';
+  if ($('label-size-pop')) $('label-size-pop').value = String(sc);
+  if ($('label-size-panel')) $('label-size-panel').value = String(sc);
+  if ($('label-size-pop-val')) $('label-size-pop-val').textContent = pct;
+  if ($('label-size-panel-val')) $('label-size-panel-val').textContent = pct;
+  document.querySelectorAll('.label-script-tag').forEach((el) => {
+    el.textContent = scriptLabel;
+  });
+}
+
+function setLabelScale(scale, persist = true) {
+  const clamped = clampLabelScale(scale);
+  state.labelScales[state.scriptMode] = clamped;
+  if (persist) {
+    try {
+      localStorage.setItem(STORAGE_LABEL_SCALE_KEY, JSON.stringify(state.labelScales));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  syncLabelSizeUI();
+  if (state.scene) {
+    state.scene.setLabelScale(clamped);
+  }
+}
+
+function setLabelsVisibleUI(visible) {
+  const show = Boolean(visible);
+  if (state.scene) state.scene.setLabelsVisible(show);
+  if ($('btn-labels')) $('btn-labels').classList.toggle('active', show);
+  if ($('chk-labels-pop')) $('chk-labels-pop').checked = show;
+  if ($('chk-labels-panel')) $('chk-labels-panel').checked = show;
+}
+
+function applyScriptMode(mode, rerender = true) {
+  state.scriptMode = mode === 'deva' ? 'deva' : 'iast';
+  try {
+    localStorage.setItem(STORAGE_SCRIPT_KEY, state.scriptMode);
+  } catch {
+    // Ignore storage errors
+  }
+  document.querySelectorAll('.script-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.script === state.scriptMode);
+  });
+  document.querySelectorAll('[data-deva][data-iast]').forEach((el) => {
+    el.textContent = state.scriptMode === 'deva' ? el.dataset.deva : el.dataset.iast;
+  });
+  syncLabelSizeUI();
+  if (state.scene) {
+    state.scene.setScriptMode(state.scriptMode, getActiveLabelScale());
+  }
+  renderGlossary();
+  if (rerender) refreshFrame(true, true);
+}
+
+function saveObserver(observer) {
+  state.observer = observer;
+  try {
+    localStorage.setItem(STORAGE_LOC_KEY, JSON.stringify(observer));
+  } catch {
+    // Ignore storage errors
+  }
+  syncLocationInputs();
+  refreshFrame(true, true);
+}
+
+function syncLocationInputs() {
+  const obs = state.observer;
+  const locSel = $('location-select');
+  if (locSel) {
+    const hasOpt = [...locSel.options].some((o) => o.value === obs.id);
+    locSel.value = hasOpt ? obs.id : 'custom';
+  }
+  if ($('input-lat')) $('input-lat').value = obs.lat.toFixed(4);
+  if ($('input-lon')) $('input-lon').value = obs.lon.toFixed(4);
+  if ($('tz-select')) {
+    const tzSel = $('tz-select');
+    const hasTz = obs.timeZone && [...tzSel.options].some((o) => o.value === obs.timeZone);
+    tzSel.value = hasTz ? obs.timeZone : '';
+  }
+  if ($('chk-geo-autopoll')) $('chk-geo-autopoll').checked = state.geoAutoPoll;
+}
+
+function findNearestPreset(lat, lon) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const p of OBSERVER_PRESETS) {
+    if (p.id === 'utc') continue;
+    const d = Math.hypot(p.lat - lat, p.lon - lon);
+    if (d < bestDist) {
+      bestDist = d;
+      best = p;
+    }
+  }
+  return bestDist < 1.2 ? best : null;
+}
+
+function requestUserLocation(isAuto = false) {
+  const statusEl = $('geo-status');
+  if (!navigator.geolocation) {
+    if (statusEl) statusEl.textContent = 'Geolocation is not supported by this browser — select a city or enter Lat/Lon manually.';
+    return;
+  }
+  if (statusEl) statusEl.textContent = isAuto ? 'Auto-polling your location…' : 'Requesting browser location permission…';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+      const near = findNearestPreset(lat, lon);
+      const label = near ? `Near ${near.short}` : 'My Location';
+      const tzMin = -new Date().getTimezoneOffset();
+      saveObserver({
+        id: 'gps',
+        name: label,
+        short: near ? near.short : 'My Location',
+        lat,
+        lon,
+        timeZone: browserTz,
+        tzOffsetMin: tzMin,
+        tzLabel: browserTz ? browserTz.split('/').pop().replace(/_/g, ' ') : 'Local',
+      });
+      if (statusEl) {
+        statusEl.textContent = `Location active (${formatLatLonShort(lat, lon)}, ${browserTz || 'Local TZ'}).`;
+      }
+    },
+    (err) => {
+      if (statusEl) {
+        if (err.code === 1) {
+          statusEl.textContent = 'Location permission denied — pick any city or enter Lat/Lon manually.';
+        } else {
+          statusEl.textContent = `Could not get location (${err.message}). Select a location manually.`;
+        }
+      }
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+  );
+}
+
+function startGeoAutoPolling() {
+  stopGeoAutoPolling();
+  requestUserLocation(true);
+  if (navigator.geolocation && typeof navigator.geolocation.watchPosition === 'function') {
+    state.geoWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const d = Math.hypot(pos.coords.latitude - state.observer.lat, pos.coords.longitude - state.observer.lon);
+        if (d > 0.05) {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+          const near = findNearestPreset(lat, lon);
+          saveObserver({
+            id: 'gps',
+            name: near ? `Near ${near.short}` : 'My Location',
+            short: near ? near.short : 'My Location',
+            lat,
+            lon,
+            timeZone: browserTz,
+            tzOffsetMin: -new Date().getTimezoneOffset(),
+            tzLabel: 'Local',
+          });
+        }
+      },
+      () => {},
+      { enableHighAccuracy: false, maximumAge: 300000 }
+    );
+  }
+}
+
+function stopGeoAutoPolling() {
+  if (state.geoWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(state.geoWatchId);
+    state.geoWatchId = null;
+  }
+}
+
+async function initAutoGeolocation() {
+  if (!navigator.geolocation) return;
+  // Auto-poll automatically if user enabled Auto-poll OR browser permission is already granted and no manual city override
+  if (state.geoAutoPoll) {
+    startGeoAutoPolling();
+    return;
+  }
+  if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+    try {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      const hasManualSaved = Boolean(localStorage.getItem(STORAGE_LOC_KEY)) && state.observer.id !== 'gps';
+      if (perm.state === 'granted' && !hasManualSaved) {
+        state.geoAutoPoll = true;
+        syncLocationInputs();
+        startGeoAutoPolling();
+      }
+    } catch {
+      // Permissions API unsupported for geolocation in some browsers
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Actions & Controls Wiring
+// ---------------------------------------------------------------------------
+
+function populateStaticControls() {
+  // Presets grid
+  const pc = $('presets-container');
+  pc.innerHTML = '';
+  ASTRONOMICAL_PRESETS.forEach((pr) => {
+    const b = document.createElement('button');
+    b.className = 'preset-btn';
+    b.dataset.preset = pr.id;
+    b.innerHTML = `<strong>${pr.label}</strong><span>${pr.sub}</span>`;
+    pc.appendChild(b);
+  });
+
+  // Location dropdown
+  const locSel = $('location-select');
+  locSel.innerHTML = '';
+  OBSERVER_PRESETS.forEach((loc) => {
+    const opt = document.createElement('option');
+    opt.value = loc.id;
+    opt.textContent = loc.name;
+    locSel.appendChild(opt);
+  });
+  const customOpt = document.createElement('option');
+  customOpt.value = 'custom';
+  customOpt.textContent = 'Custom / My Location';
+  locSel.appendChild(customOpt);
+  syncLocationInputs();
+
+  // Glossary category pills & initial render
+  const catsEl = $('glossary-cats');
+  if (catsEl) {
+    catsEl.innerHTML = '';
+    GLOSSARY_CATEGORIES.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `glossary-cat-btn${c.id === state.glossaryCat ? ' active' : ''}`;
+      b.dataset.glossaryCat = c.id;
+      b.textContent = c.label;
+      catsEl.appendChild(b);
+    });
+  }
+  renderGlossary();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+function renderGlossary() {
+  const listEl = $('glossary-list');
+  if (!listEl) return;
+  const rawQ = ($('glossary-search')?.value || '').trim();
+  const qLower = rawQ.toLowerCase();
+  const qNorm = normalizeGlossaryQuery(rawQ);
+
+  const matched = GLOSSARY_TERMS.filter((item) => {
+    if (state.glossaryCat !== 'all' && item.cat !== state.glossaryCat) return false;
+    if (!rawQ) return true;
+    const hay = `${item.term} ${item.deva} ${item.def} ${item.keywords || ''}`.toLowerCase();
+    return hay.includes(qLower) || (qNorm && normalizeGlossaryQuery(hay).includes(qNorm));
+  });
+
+  const countEl = $('glossary-count');
+  if (countEl) {
+    countEl.textContent = `${matched.length} / ${GLOSSARY_TERMS.length}`;
+  }
+
+  if (!matched.length) {
+    listEl.innerHTML = `<div class="glossary-empty">No glossary term matched “${escapeHtml(rawQ)}”.</div>`;
+    return;
+  }
+
+  const isDeva = state.scriptMode === 'deva';
+  listEl.innerHTML = matched.map((item) => `
+    <div class="glossary-item">
+      <div class="glossary-item-head">
+        <div>
+          <span class="glossary-term">${escapeHtml(isDeva ? item.deva : item.term)}</span>
+        </div>
+        ${item.focus ? `<button type="button" class="glossary-focus-btn" data-glossary-focus="${item.focus}">Show in 3D →</button>` : ''}
+      </div>
+      <div class="glossary-def">${escapeHtml(item.def)}</div>
+    </div>
+  `).join('');
+}
+
+function setFocusMode(mode, animateCamera = true) {
+  state.focusMode = mode;
+  document.querySelectorAll('.mode-pill').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  document.querySelectorAll('[data-focus-card]').forEach((card) => {
+    card.classList.toggle('active-focus', card.dataset.focusCard === mode);
+  });
+
+  const tip = CONCEPT_TIPS[mode] || CONCEPT_TIPS.overview;
+  $('concept-hud-badge').textContent = tip.badge;
+  $('concept-hud-body').textContent = tip.body;
+  const legend = $('ring-legend');
+  if (legend) {
+    legend.classList.toggle('hidden', !(mode === 'nakshatra' || mode === 'overview'));
+  }
+
+  if (state.scene) {
+    state.scene.setFocusMode(mode, animateCamera);
+  }
+}
+
+function setPlaying(play) {
+  state.playing = play;
+  const icon = play ? '⏸' : '▶';
+  $('btn-play').textContent = icon;
+  $('m-btn-play').textContent = icon;
+  if (!play) refreshFrame(true, true);
+}
+
+async function jumpToEt(targetEt) {
+  const clamped = clampEt(targetEt);
+  await ensureWindowAround(clamped);
+  state.et = clamped;
+  state.scene.lastOrbitSampleEt = null;
+  refreshFrame(true, true);
+}
+
+async function jumpToUtcIso(isoStr) {
+  const et = isoStr ? state.lsk.str2et(isoStr) : state.lsk.dateToEt(Date.now());
+  await jumpToEt(et);
+}
+
+async function applyPreset(presetId) {
+  const pr = ASTRONOMICAL_PRESETS.find((p) => p.id === presetId);
+  if (!pr) return;
+  setPlaying(false);
+  await jumpToUtcIso(pr.utcIso);
+  if (pr.mode) setFocusMode(pr.mode, true);
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll('.panel-tab').forEach((t) => {
+    const active = t.dataset.tab === tabId;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-pane').forEach((p) => {
+    p.classList.toggle('active', p.id === `tab-${tabId}`);
+  });
+  const scroller = document.querySelector('.panel-scroll');
+  if (scroller) scroller.scrollTop = 0;
+}
+
+function bindEvents() {
+  // Script toggle (Devanagari vs IAST)
+  document.querySelectorAll('.script-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyScriptMode(btn.dataset.script, true));
+  });
+
+  // Mode pills (desktop + mobile)
+  document.querySelectorAll('.mode-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.mode;
+      setFocusMode(m, true);
+      if (m === 'nodes') switchTab('nodes');
+      else if (['tithi', 'nakshatra', 'yoga', 'vasara'].includes(m)) switchTab('panchanga');
+    });
+  });
+
+  // Panchanga cards click -> focus 3D camera
+  document.querySelectorAll('[data-focus-card]').forEach((card) => {
+    card.addEventListener('click', () => setFocusMode(card.dataset.focusCard, true));
+  });
+
+  // Inspector tabs
+  document.querySelectorAll('.panel-tab').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      if (state.sheetSuppressTabClick) {
+        e.preventDefault();
+        return;
+      }
+      switchTab(btn.dataset.tab);
+      ensureMobileSheetMinHeight(0.46, 150);
+    });
+  });
+
+  // Camera buttons
+  $('btn-cam-top').addEventListener('click', () => state.scene.setCameraPreset('top'));
+  $('btn-cam-3d').addEventListener('click', () => state.scene.setCameraPreset('overview'));
+  $('btn-cam-edge').addEventListener('click', () => state.scene.setCameraPreset('edge'));
+
+  // 3D Diagram Labels popover & font size picker
+  const labelPopover = $('label-popover');
+  const setLabelPopoverOpen = (open) => {
+    if (!labelPopover) return;
+    labelPopover.classList.toggle('hidden', !open);
+    $('btn-labels')?.setAttribute('aria-expanded', String(open));
+  };
+
+  $('btn-labels').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = labelPopover && !labelPopover.classList.contains('hidden');
+    setLabelPopoverOpen(!isOpen);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!labelPopover || labelPopover.classList.contains('hidden')) return;
+    if (!e.target.closest('.label-menu-wrap')) setLabelPopoverOpen(false);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && labelPopover && !labelPopover.classList.contains('hidden')) {
+      setLabelPopoverOpen(false);
+    }
+  });
+
+  $('chk-labels-pop')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
+  $('chk-labels-panel')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
+  $('label-size-pop')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
+  $('label-size-panel')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
+
+  document.querySelectorAll('[data-label-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLabelScale(getActiveLabelScale() + parseFloat(btn.dataset.labelStep));
+    });
+  });
+
+  document.querySelectorAll('[data-label-reset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLabelScale(DEFAULT_LABEL_SCALES[state.scriptMode]);
+    });
+  });
+
+  $('btn-sidebar-toggle').addEventListener('click', () => {
+    $('inspector-panel').classList.toggle('collapsed');
+    setTimeout(() => state.scene.resize(), 220);
+  });
+
+  // Searchable Glossary quick-open (?) + live search + category filters + 3D focus links
+  $('btn-open-glossary')?.addEventListener('click', () => {
+    $('inspector-panel').classList.remove('collapsed');
+    switchTab('guide');
+    ensureMobileSheetMinHeight(0.62, 240);
+    setTimeout(() => {
+      $('glossary-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('glossary-search')?.focus();
+    }, 60);
+  });
+
+  $('glossary-search')?.addEventListener('input', renderGlossary);
+
+  $('glossary-cats')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-glossary-cat]');
+    if (!btn) return;
+    state.glossaryCat = btn.dataset.glossaryCat;
+    document.querySelectorAll('.glossary-cat-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.glossaryCat === state.glossaryCat);
+    });
+    renderGlossary();
+  });
+
+  $('glossary-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-glossary-focus]');
+    if (!btn) return;
+    setFocusMode(btn.dataset.glossaryFocus, true);
+    if (isMobileViewport()) {
+      const { wsH } = getMobileSheetBounds();
+      if ((state.sheetHeightPx ?? wsH * 0.38) > wsH * 0.5) {
+        setMobileSheetHeight(Math.round(wsH * 0.32), { animate: true });
+      }
+    }
+  });
+
+  $('btn-hud-collapse').addEventListener('click', (e) => {
+    const hud = $('concept-hud');
+    const collapsed = hud.classList.toggle('collapsed');
+    e.currentTarget.textContent = collapsed ? '+' : '−';
+  });
+
+  // Mobile free-draggable bottom drawer
+  initMobileSheetDrag();
+
+  // Playback controls (desktop + mobile)
+  $('btn-play').addEventListener('click', () => setPlaying(!state.playing));
+  $('m-btn-play').addEventListener('click', () => setPlaying(!state.playing));
+
+  $('btn-reverse').addEventListener('click', (e) => {
+    state.direction *= -1;
+    e.currentTarget.textContent = state.direction > 0 ? 'Fwd' : 'Rev';
+  });
+
+  const onSpeedChange = (val) => {
+    state.speedSecPerSec = Number(val);
+    $('speed-select').value = String(val);
+    $('m-speed-select').value = String(val);
+  };
+  $('speed-select').addEventListener('change', (e) => onSpeedChange(e.target.value));
+  $('m-speed-select').addEventListener('change', (e) => onSpeedChange(e.target.value));
+
+  const onNow = () => { setPlaying(false); jumpToUtcIso(null); };
+  $('btn-now').addEventListener('click', onNow);
+  $('m-btn-now').addEventListener('click', onNow);
+
+  const onDatePick = (val) => {
+    if (!val) return;
+    setPlaying(false);
+    jumpToUtcIso(val + ':00Z');
+  };
+  $('datetime-picker').addEventListener('change', (e) => onDatePick(e.target.value));
+  $('m-datetime-picker').addEventListener('change', (e) => onDatePick(e.target.value));
+
+  // Step buttons (days & Tithis)
+  document.querySelectorAll('[data-step-days]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setPlaying(false);
+      jumpToEt(state.et + Number(btn.dataset.stepDays) * SEC_PER_DAY);
+    });
+  });
+
+  document.querySelectorAll('[data-step-tithi]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      setPlaying(false);
+      const dir = Number(btn.dataset.stepTithi);
+      const curElong = state.engine.evalElongation(state.et);
+      const curIdx = Math.floor(curElong / 12);
+      const targetDeg = ((curIdx + (dir > 0 ? 1 : 0)) * 12 + (dir < 0 ? -6 : 6) + 360) % 360;
+      const found = state.engine.findNextElongation(state.et, targetDeg, dir);
+      if (found) await jumpToEt(found);
+      else await jumpToEt(state.et + dir * 0.984 * SEC_PER_DAY);
+    });
+  });
+
+  const jumpToPhase = async (deg) => {
+    setPlaying(false);
+    await ensureWindowAround(state.et + 32 * SEC_PER_DAY);
+    const t = state.engine.findNextElongation(state.et, deg, +1);
+    if (t) await jumpToEt(t);
+  };
+  $('btn-next-purnima').addEventListener('click', () => jumpToPhase(180));
+  $('m-btn-purnima').addEventListener('click', () => jumpToPhase(180));
+  $('btn-next-amavasya').addEventListener('click', () => jumpToPhase(0));
+  $('m-btn-amavasya').addEventListener('click', () => jumpToPhase(0));
+
+  // Inclination exaggeration slider
+  $('inclination-slider').addEventListener('input', (e) => {
+    const scale = parseFloat(e.target.value);
+    state.scene.setInclinationScale(scale);
+    $('inclination-scale-val').textContent =
+      scale === 1 ? '1.0× (True 5.14°)' : `${scale.toFixed(2)}× (${(5.145 * scale).toFixed(1)}° visual)`;
+    refreshFrame(false, false);
+  });
+
+  // Presets (both Events tab & Nodes tab)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-preset]');
+    if (btn) applyPreset(btn.dataset.preset);
+  });
+
+  $('btn-demo-regression').addEventListener('click', () => {
+    setFocusMode('nodes', true);
+    onSpeedChange(31557600); // 1 year/sec
+    state.direction = 1;
+    $('btn-reverse').textContent = 'Fwd';
+    setPlaying(true);
+  });
+
+  // Ayanamsa selector
+  $('ayanamsa-select').addEventListener('change', (e) => {
+    state.ayanamsa = e.target.value;
+    refreshFrame(true, true);
+  });
+
+  // Quick location buttons (Topbar pill + Panchanga bar + Sunrise jump)
+  const openLocationSettings = () => {
+    $('inspector-panel').classList.remove('collapsed');
+    switchTab('controls');
+    ensureMobileSheetMinHeight(0.50, 180);
+    setTimeout(() => {
+      $('location-control-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+  $('btn-location-pill').addEventListener('click', openLocationSettings);
+  $('btn-quick-loc-change').addEventListener('click', openLocationSettings);
+  $('btn-quick-gps').addEventListener('click', () => requestUserLocation(false));
+  $('btn-jump-sunrise').addEventListener('click', () => {
+    if (!state.lastSunriseDate) return;
+    setPlaying(false);
+    jumpToEt(state.lsk.dateToEt(state.lastSunriseDate));
+    setFocusMode('vasara', true);
+  });
+
+  // Observer location selector, manual lat/lon/TZ, GPS & Auto-poll
+  $('location-select').addEventListener('change', (e) => {
+    const found = OBSERVER_PRESETS.find((l) => l.id === e.target.value);
+    if (!found) return;
+    stopGeoAutoPolling();
+    state.geoAutoPoll = false;
+    try { localStorage.setItem(STORAGE_AUTO_GEO_KEY, 'false'); } catch {}
+    saveObserver({ ...found });
+    $('geo-status').textContent = `Manual location set to ${found.name}.`;
+  });
+
+  const applyManualLocation = () => {
+    const lat = parseFloat($('input-lat').value);
+    const lon = parseFloat($('input-lon').value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const clampedLat = Math.max(-66, Math.min(66, lat));
+    const clampedLon = Math.max(-180, Math.min(180, lon));
+    const selectedTz = $('tz-select').value || null;
+    const approxTzMin = Math.round(clampedLon / 15) * 60;
+    const sign = approxTzMin >= 0 ? '+' : '−';
+    stopGeoAutoPolling();
+    state.geoAutoPoll = false;
+    try { localStorage.setItem(STORAGE_AUTO_GEO_KEY, 'false'); } catch {}
+    saveObserver({
+      id: 'custom',
+      name: `Custom (${formatLatLonShort(clampedLat, clampedLon)})`,
+      short: formatLatLonShort(clampedLat, clampedLon),
+      lat: clampedLat,
+      lon: clampedLon,
+      timeZone: selectedTz,
+      tzOffsetMin: approxTzMin,
+      tzLabel: selectedTz ? selectedTz.split('/').pop() : `UTC${sign}${Math.abs(approxTzMin / 60)}`,
+    });
+    $('geo-status').textContent = `Custom coordinates applied (${formatLatLonShort(clampedLat, clampedLon)}).`;
+  };
+  $('input-lat').addEventListener('change', applyManualLocation);
+  $('input-lon').addEventListener('change', applyManualLocation);
+  $('tz-select').addEventListener('change', applyManualLocation);
+  $('btn-apply-manual-loc').addEventListener('click', applyManualLocation);
+
+  $('btn-geolocate').addEventListener('click', () => requestUserLocation(false));
+
+  $('chk-geo-autopoll').addEventListener('change', (e) => {
+    state.geoAutoPoll = e.target.checked;
+    try { localStorage.setItem(STORAGE_AUTO_GEO_KEY, String(state.geoAutoPoll)); } catch {}
+    if (state.geoAutoPoll) {
+      startGeoAutoPolling();
+    } else {
+      stopGeoAutoPolling();
+      $('geo-status').textContent = 'Auto-polling disabled. Manual location active.';
+    }
+  });
+
+  $('chk-topocentric').addEventListener('change', (e) => {
+    state.topocentric = e.target.checked;
+    refreshFrame(true, true);
+  });
+
+  // Preload Full Kernel button
+  $('btn-preload-full').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.textContent = 'Downloading 10.9 MB…';
+    try {
+      await state.spk.preloadFull();
+      updateSpiceBadge();
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = 'Retry Full Preload';
+    }
+  });
+
+  // Custom .bsp file upload & drag-and-drop
+  const loadCustomBspFile = async (file) => {
+    if (!file || !file.name.toLowerCase().endsWith('.bsp')) return;
+    const buf = await file.arrayBuffer();
+    state.spk = SpiceSPK.fromArrayBuffer(buf);
+    [state.minEt, state.maxEt] = state.spk.getCoverage();
+    state.et = clampEt(state.et);
+    state.engine = new JyotishaEngine(state.spk, state.lsk);
+    state.scene.lastOrbitSampleEt = null;
+    updateSpiceBadge();
+    refreshFrame(true, true);
+  };
+
+  $('input-custom-bsp').addEventListener('change', (e) => {
+    if (e.target.files[0]) loadCustomBspFile(e.target.files[0]);
+  });
+
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    $('drop-overlay').classList.remove('hidden');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget === null) $('drop-overlay').classList.add('hidden');
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    $('drop-overlay').classList.add('hidden');
+    if (e.dataTransfer.files[0]) loadCustomBspFile(e.dataTransfer.files[0]);
+  });
+
+  // Keyboard shortcuts (Space = Play/Pause, Left/Right = ±1 day)
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setPlaying(!state.playing);
+    } else if (e.code === 'ArrowRight') {
+      setPlaying(false);
+      jumpToEt(state.et + SEC_PER_DAY);
+    } else if (e.code === 'ArrowLeft') {
+      setPlaying(false);
+      jumpToEt(state.et - SEC_PER_DAY);
+    }
+  });
+}
+
+function isMobileViewport() {
+  return window.innerWidth <= 900;
+}
+
+function getMobileSheetBounds() {
+  const ws = document.querySelector('.workspace');
+  const wsH = (ws && ws.clientHeight) || Math.max(320, window.innerHeight - 48);
+  const minH = 44;
+  const maxH = Math.max(minH + 120, Math.round(wsH - 12));
+  return { wsH, minH, maxH };
+}
+
+let sheetAnimTimer = null;
+
+function setMobileSheetHeight(heightPx, { animate = false } = {}) {
+  const ws = document.querySelector('.workspace');
+  const panel = $('inspector-panel');
+  const stage = document.querySelector('.stage-wrap');
+  const handle = $('sheet-handle');
+  if (!panel) return;
+
+  if (!isMobileViewport()) {
+    panel.style.height = '';
+    panel.classList.remove('sheet-dragging', 'sheet-animating');
+    if (ws) {
+      ws.classList.remove('sheet-animating');
+      ws.style.removeProperty('--sheet-h');
+    }
+    if (stage) stage.classList.remove('stage-tight');
+    return;
+  }
+
+  const { wsH, minH, maxH } = getMobileSheetBounds();
+  const clamped = Math.round(Math.max(minH, Math.min(maxH, heightPx)));
+  state.sheetHeightPx = clamped;
+  state.sheetHeightRatio = clamped / wsH;
+
+  if (sheetAnimTimer !== null) {
+    clearTimeout(sheetAnimTimer);
+    sheetAnimTimer = null;
+  }
+  if (animate) {
+    panel.classList.add('sheet-animating');
+    if (ws) ws.classList.add('sheet-animating');
+    sheetAnimTimer = setTimeout(() => {
+      panel.classList.remove('sheet-animating');
+      if (ws) ws.classList.remove('sheet-animating');
+      sheetAnimTimer = null;
+    }, 240);
+  } else {
+    panel.classList.remove('sheet-animating');
+    if (ws) ws.classList.remove('sheet-animating');
+  }
+
+  panel.style.height = `${clamped}px`;
+  if (ws) ws.style.setProperty('--sheet-h', `${clamped}px`);
+
+  if (stage) {
+    stage.classList.toggle('stage-tight', wsH - clamped < 150);
+  }
+  if (handle) {
+    handle.setAttribute('aria-valuemin', String(minH));
+    handle.setAttribute('aria-valuemax', String(maxH));
+    handle.setAttribute('aria-valuenow', String(clamped));
+  }
+}
+
+function ensureMobileSheetMinHeight(targetRatio, minVisiblePx) {
+  if (!isMobileViewport()) return;
+  const { wsH } = getMobileSheetBounds();
+  const cur = state.sheetHeightPx ?? Math.round(wsH * state.sheetHeightRatio);
+  if (cur < minVisiblePx) {
+    setMobileSheetHeight(Math.round(wsH * targetRatio), { animate: true });
+  }
+}
+
+function syncMobileSheetLayout(animate = false) {
+  const ws = document.querySelector('.workspace');
+  const panel = $('inspector-panel');
+  if (!panel) return;
+  if (!isMobileViewport()) {
+    panel.style.height = '';
+    panel.classList.remove('sheet-dragging', 'sheet-animating');
+    if (ws) {
+      ws.classList.remove('sheet-animating');
+      ws.style.removeProperty('--sheet-h');
+    }
+    document.querySelector('.stage-wrap')?.classList.remove('stage-tight');
+    return;
+  }
+  const { wsH } = getMobileSheetBounds();
+  setMobileSheetHeight(wsH * state.sheetHeightRatio, { animate });
+}
+
+function initMobileSheetDrag() {
+  const ws = document.querySelector('.workspace');
+  const panel = $('inspector-panel');
+  const handle = $('sheet-handle');
+  const tabs = document.querySelector('.panel-tabs');
+  if (!panel || !handle) return;
+
+  let activePointerId = null;
+  let startY = 0;
+  let startX = 0;
+  let startHeight = 0;
+  let dragStarted = false;
+  let startedOnTabs = false;
+
+  const beginTracking = (e, fromTabs) => {
+    if (!isMobileViewport()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointerId = e.pointerId;
+    startY = e.clientY;
+    startX = e.clientX;
+    startHeight = panel.getBoundingClientRect().height;
+    dragStarted = !fromTabs;
+    startedOnTabs = fromTabs;
+    state.sheetSuppressTabClick = false;
+
+    if (!fromTabs) {
+      state.sheetDragging = true;
+      panel.classList.remove('sheet-animating');
+      if (ws) ws.classList.remove('sheet-animating');
+      panel.classList.add('sheet-dragging');
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    }
+  };
+
+  const onPointerMove = (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    const dy = startY - e.clientY;
+    const dx = Math.abs(e.clientX - startX);
+
+    if (!dragStarted) {
+      if (Math.abs(dy) < 8) return;
+      if (dx > Math.abs(dy)) {
+        activePointerId = null;
+        return;
+      }
+      dragStarted = true;
+      state.sheetDragging = true;
+      state.sheetSuppressTabClick = true;
+      panel.classList.remove('sheet-animating');
+      if (ws) ws.classList.remove('sheet-animating');
+      panel.classList.add('sheet-dragging');
+    }
+
+    e.preventDefault();
+    setMobileSheetHeight(startHeight + dy, { animate: false });
+  };
+
+  const endTracking = (e) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    try { handle.releasePointerCapture(e.pointerId); } catch {}
+    const wasDragging = dragStarted;
+    activePointerId = null;
+    dragStarted = false;
+    state.sheetDragging = false;
+    panel.classList.remove('sheet-dragging');
+
+    if (wasDragging && startedOnTabs) {
+      setTimeout(() => { state.sheetSuppressTabClick = false; }, 60);
+    }
+    startedOnTabs = false;
+  };
+
+  handle.addEventListener('pointerdown', (e) => beginTracking(e, false));
+  if (tabs) {
+    tabs.addEventListener('pointerdown', (e) => beginTracking(e, true));
+  }
+  window.addEventListener('pointermove', onPointerMove, { passive: false });
+  window.addEventListener('pointerup', endTracking);
+  window.addEventListener('pointercancel', endTracking);
+
+  // Keyboard accessibility for handle separator
+  handle.addEventListener('keydown', (e) => {
+    if (!isMobileViewport()) return;
+    const { wsH, minH, maxH } = getMobileSheetBounds();
+    const cur = state.sheetHeightPx ?? Math.round(wsH * state.sheetHeightRatio);
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setMobileSheetHeight(cur + 44, { animate: true });
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setMobileSheetHeight(cur - 44, { animate: true });
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setMobileSheetHeight(maxH, { animate: true });
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setMobileSheetHeight(minH, { animate: true });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (!state.sheetDragging) {
+      syncMobileSheetLayout(false);
+    }
+  });
+}
+
+init();

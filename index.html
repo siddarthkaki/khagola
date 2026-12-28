@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>खगोलः • khagolaḥ — Planetarium for jyotiṣa-siddhāntaḥ</title>
+  <meta name="description" content="खगोलः (khagolaḥ) — Interactive 3D Indian Astronomy (Jyotisha Siddhanta) planetarium powered directly by NASA JPL SPICE ephemeris kernels in the browser. Explore Panchanga (Tithi, Vasara, Nakshatra, Yoga, Karana), Rahu/Ketu lunar orbital nodes, 27 Nakshatras, 12 Rashis, and Ayanamsa." />
+  <meta name="theme-color" content="#0a1020" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230b1326'/%3E%3Ccircle cx='24' cy='24' r='17' fill='none' stroke='%23f6b94c' stroke-width='1.8' stroke-opacity='0.7'/%3E%3Cellipse cx='24' cy='24' rx='12' ry='6' transform='rotate(-22 24 24)' fill='none' stroke='%2372c2ff' stroke-width='1.8'/%3E%3Ccircle cx='24' cy='24' r='4.2' fill='%233d8eff'/%3E%3Ccircle cx='39' cy='16' r='3.6' fill='%23ffd269'/%3E%3Ccircle cx='14' cy='28' r='2.5' fill='%23dbeaff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Loading Splash Overlay -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-orbit" aria-hidden="true">
+        <div class="loading-earth"></div>
+        <div class="loading-moon"></div>
+      </div>
+      <h2>खगोलः • khagolaḥ</h2>
+      <p id="loading-status">Reading NASA JPL SPICE kernels (<code>de432s.bsp</code> &amp; <code>latest_leapseconds.tls</code>)…</p>
+      <div class="loading-bar"><div id="loading-progress" class="loading-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Drop Overlay for Custom .bsp SPICE Kernels -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-card">
+      <div class="drop-icon">🛰️</div>
+      <h3>Drop NASA SPICE Kernel (<code>.bsp</code>)</h3>
+      <p>Load any JPL SPK Type 2 binary ephemeris file directly in your browser</p>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <svg class="brand-svg" viewBox="0 0 44 44" aria-hidden="true">
+        <circle cx="22" cy="22" r="17" fill="none" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.3" />
+        <ellipse cx="22" cy="22" rx="13" ry="5.5" transform="rotate(-20 22 22)" fill="none" stroke="#72c2ff" stroke-width="1.6" />
+        <line x1="8" y1="22" x2="36" y2="22" stroke="#c585ff" stroke-width="1.2" stroke-dasharray="2.5 2" />
+        <circle cx="22" cy="22" r="4.2" fill="#3a8cff" />
+        <circle cx="37" cy="14" r="3.4" fill="#ffd269" />
+        <circle cx="11" cy="25.5" r="2.3" fill="#e2f0ff" />
+      </svg>
+      <div class="brand-text">
+        <h1 id="brand-title-main" data-deva="खगोलः" data-iast="khagolaḥ">khagolaḥ</h1>
+        <span class="brand-sub" data-deva="Planetarium for ज्योतिषसिद्धान्तः" data-iast="Planetarium for jyotiṣa-siddhāntaḥ">Planetarium for jyotiṣa-siddhāntaḥ</span>
+      </div>
+    </div>
+
+    <!-- Concept Focus Mode Pills (Desktop) -->
+    <nav class="mode-pills" aria-label="Concept focus modes">
+      <button class="mode-pill active" data-mode="overview">Overview</button>
+      <button class="mode-pill" data-mode="tithi" data-deva="तिथिः • करणम्" data-iast="tithiḥ &amp; karaṇam">tithiḥ &amp; karaṇam</button>
+      <button class="mode-pill" data-mode="nakshatra" data-deva="नक्षत्रम् • राशिः" data-iast="nakṣatram &amp; rāśiḥ">nakṣatram &amp; rāśiḥ</button>
+      <button class="mode-pill" data-mode="yoga" data-deva="योगः" data-iast="yogaḥ">yogaḥ</button>
+      <button class="mode-pill" data-mode="vasara" data-deva="वासरः" data-iast="vāsaraḥ">vāsaraḥ</button>
+      <button class="mode-pill" data-mode="nodes" data-deva="राहुः • केतुः" data-iast="rāhuḥ &amp; ketuḥ">rāhuḥ &amp; ketuḥ</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <div class="script-toggle" role="group" aria-label="Sanskrit label script">
+        <button type="button" class="script-btn" data-script="deva" title="Display labels in Devanagari">देव</button>
+        <button type="button" class="script-btn active" data-script="iast" title="Display labels in IAST">IAST</button>
+      </div>
+      <button id="btn-location-pill" class="loc-pill" title="Observer location (click to change or auto-detect)" aria-label="Change observer location">
+        <span class="loc-pin">📍</span><span id="topbar-loc-label">Ujjain</span>
+      </button>
+      <button id="btn-cam-top" class="icon-btn" title="Top-down Ecliptic View" aria-label="Top-down Ecliptic View">Top</button>
+      <button id="btn-cam-3d" class="icon-btn" title="Oblique 3D View" aria-label="Oblique 3D View">3D</button>
+      <button id="btn-cam-edge" class="icon-btn" title="Edge-on Orbital Nodes View" aria-label="Edge-on Nodes View">Edge</button>
+      <div class="label-menu-wrap">
+        <button id="btn-labels" class="icon-btn active" title="3D Diagram Labels &amp; Font Size" aria-label="3D Diagram Labels and Font Size" aria-haspopup="true" aria-expanded="false">Aa</button>
+        <div id="label-popover" class="label-popover hidden" role="dialog" aria-label="3D diagram label settings">
+          <div class="label-popover-head">
+            <span class="label-popover-title">3D Diagram Labels</span>
+            <label class="toggle-check">
+              <input id="chk-labels-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row">
+            <label for="label-size-pop">Font Size (<span class="label-script-tag">IAST</span>)</label>
+            <strong id="label-size-pop-val">100%</strong>
+          </div>
+          <input id="label-size-pop" type="range" min="0.7" max="1.65" step="0.05" value="1" aria-label="3D label font size" />
+          <div class="label-size-btns">
+            <button type="button" class="chip-btn" data-label-step="-0.1" title="Smaller 3D labels">A−</button>
+            <button type="button" class="chip-btn" data-label-reset title="Reset to default for active script">Default</button>
+            <button type="button" class="chip-btn" data-label-step="0.1" title="Larger 3D labels">A+</button>
+          </div>
+        </div>
+      </div>
+      <button id="btn-open-glossary" class="icon-btn" title="Glossary — look up jyotiṣa-siddhāntaḥ terms" aria-label="Open searchable glossary">?</button>
+      <button id="btn-sidebar-toggle" class="icon-btn desktop-only" title="Toggle Inspector Panel" aria-label="Toggle Inspector Panel">☰</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- 3D Planetarium Stage -->
+    <main class="stage-wrap">
+      <div id="planetarium-canvas" class="planetarium-canvas" aria-label="Interactive 3D Jyotisha Planetarium"></div>
+
+      <!-- Mobile Focus Mode Strip -->
+      <div class="mobile-mode-strip" role="tablist" aria-label="Concept focus modes">
+        <button class="mode-pill active" data-mode="overview">Overview</button>
+        <button class="mode-pill" data-mode="tithi" data-deva="तिथिः" data-iast="tithiḥ">tithiḥ</button>
+        <button class="mode-pill" data-mode="nakshatra" data-deva="नक्षत्रम्" data-iast="nakṣatram">nakṣatram</button>
+        <button class="mode-pill" data-mode="yoga" data-deva="योगः" data-iast="yogaḥ">yogaḥ</button>
+        <button class="mode-pill" data-mode="vasara" data-deva="वासरः" data-iast="vāsaraḥ">vāsaraḥ</button>
+        <button class="mode-pill" data-mode="nodes" data-deva="राहुकेतू" data-iast="rāhu-ketū">rāhu-ketū</button>
+      </div>
+
+      <!-- Live Concept Explanation HUD -->
+      <div id="concept-hud" class="concept-hud">
+        <div class="concept-hud-head">
+          <span id="concept-hud-badge" class="concept-hud-badge">Geocentric Ecliptic</span>
+          <button id="btn-hud-collapse" class="hud-close" title="Minimize tip" aria-label="Toggle tip">−</button>
+        </div>
+        <div id="concept-hud-body" class="concept-hud-body">
+          Real NASA JPL SPICE unit vectors (not to scale). Drag to orbit, pinch/scroll to zoom.
+        </div>
+        <div id="ring-legend" class="ring-legend">
+          <span class="legend-chip"><i class="legend-swatch gold"></i>Inner (12) — <strong data-deva="राशयः" data-iast="rāśayaḥ">rāśayaḥ</strong></span>
+          <span class="legend-chip"><i class="legend-swatch cyan"></i>Outer (27) — <strong data-deva="नक्षत्राणि" data-iast="nakṣatrāṇi">nakṣatrāṇi</strong></span>
+          <span class="legend-chip"><i class="legend-swatch green"></i>Arc — <strong data-deva="अयनांशः" data-iast="ayanāṁśaḥ">ayanāṁśaḥ</strong></span>
+        </div>
+      </div>
+
+      <!-- Eclipse Alert Banner (shown automatically during Grahaṇa alignments) -->
+      <div id="eclipse-banner" class="eclipse-banner hidden" role="status">
+        <span class="eclipse-dot"></span>
+        <span id="eclipse-banner-text"></span>
+      </div>
+
+      <!-- Quick Mobile Summary Pill (visible on mobile when sheet collapsed) -->
+      <div id="mobile-live-pill" class="mobile-live-pill">
+        <span id="mobile-pill-tithi">—</span>
+        <span class="pill-sep">•</span>
+        <span id="mobile-pill-nak">—</span>
+      </div>
+
+      <!-- Floating Timeline Dock (Desktop; on mobile also accessible in Time tab + quick play bar) -->
+      <section class="timeline-dock" aria-label="Time simulation controls">
+        <div class="timeline-row-top">
+          <div class="time-readout">
+            <span id="time-display-local" class="time-primary">—</span>
+            <span id="time-display-utc" class="time-utc">—</span>
+          </div>
+          <div class="time-jump-wrap">
+            <input id="datetime-picker" type="datetime-local" class="datetime-input" aria-label="Jump to date and time (UTC)" title="Jump to any UTC date (1950–2050)" />
+            <button id="btn-now" class="chip-btn accent">Now</button>
+          </div>
+        </div>
+        <div class="timeline-row-controls">
+          <div class="playback-group">
+            <button id="btn-play" class="play-btn" title="Play / Pause simulation" aria-label="Play or pause">▶</button>
+            <button id="btn-reverse" class="chip-btn" title="Toggle forward / reverse time">Fwd</button>
+            <select id="speed-select" class="speed-select" aria-label="Simulation speed">
+              <option value="60">1 min / s</option>
+              <option value="3600">1 hr / s</option>
+              <option value="21600">6 hr / s</option>
+              <option value="86400" selected>1 day / s</option>
+              <option value="604800">1 wk / s</option>
+              <option value="2592000">1 mo / s</option>
+              <option value="31557600">1 yr / s (Nodes)</option>
+            </select>
+          </div>
+          <div class="step-group">
+            <button class="chip-btn" data-step-days="-1" title="Back 1 day">−1d</button>
+            <button class="chip-btn" data-step-days="1" title="Forward 1 day">+1d</button>
+            <button class="chip-btn" data-step-tithi="-1" data-deva="−तिथिः" data-iast="−tithiḥ" title="Previous tithiḥ">−tithiḥ</button>
+            <button class="chip-btn" data-step-tithi="1" data-deva="+तिथिः" data-iast="+tithiḥ" title="Next tithiḥ">+tithiḥ</button>
+            <button id="btn-next-purnima" class="chip-btn" data-deva="पूर्णिमा" data-iast="pūrṇimā" title="Jump to next pūrṇimā (Full Moon)">pūrṇimā</button>
+            <button id="btn-next-amavasya" class="chip-btn" data-deva="अमावास्या" data-iast="amāvāsyā" title="Jump to next amāvāsyā (New Moon)">amāvāsyā</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Inspector Panel (Right Drawer on Desktop / Expandable Bottom Sheet on Mobile) -->
+    <aside id="inspector-panel" class="inspector-panel" aria-label="Jyotisha data and controls">
+      <div class="sheet-handle-bar" id="sheet-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize panel" tabindex="0">
+        <div class="sheet-grip"></div>
+        <span class="sheet-handle-hint" id="sheet-handle-hint">Drag to resize</span>
+      </div>
+
+      <div class="panel-tabs" role="tablist">
+        <button class="panel-tab active" data-tab="panchanga" role="tab" aria-selected="true">
+          <span class="tab-deva" data-deva="पञ्चाङ्गम्" data-iast="pañcāṅgam">pañcāṅgam</span>
+          <span class="tab-en">Almanac</span>
+        </button>
+        <button class="panel-tab" data-tab="nodes" role="tab" aria-selected="false">
+          <span class="tab-deva" data-deva="राहुकेतू" data-iast="rāhuketū">rāhuketū</span>
+          <span class="tab-en">Nodes</span>
+        </button>
+        <button class="panel-tab" data-tab="controls" role="tab" aria-selected="false">
+          <span class="tab-deva" data-deva="कालदेशौ" data-iast="kāladeśau">kāladeśau</span>
+          <span class="tab-en">Time &amp; Location</span>
+        </button>
+        <button class="panel-tab" data-tab="guide" role="tab" aria-selected="false">
+          <span class="tab-deva" data-deva="परिचयः" data-iast="paricayaḥ">paricayaḥ</span>
+          <span class="tab-en">Guide</span>
+        </button>
+      </div>
+
+      <div class="panel-scroll">
+        <!-- TAB 1: PANCHANGA (5 Elements) -->
+        <section id="tab-panchanga" class="tab-pane active">
+          <!-- Observer Location & Sunrise (Udaya) Bar -->
+          <div class="observer-bar">
+            <div class="observer-bar-top">
+              <div class="observer-bar-info">
+                <div class="observer-bar-name">📍 <span id="p-loc-name">Ujjain (avantī)</span></div>
+                <div id="p-loc-coords" class="observer-bar-coords">23.18°N, 75.79°E • IST</div>
+              </div>
+              <div class="observer-bar-btns">
+                <button id="btn-quick-gps" class="chip-btn accent" title="Auto-detect my location">Use Location</button>
+                <button id="btn-quick-loc-change" class="chip-btn" title="Select city or enter coordinates">Change</button>
+              </div>
+            </div>
+            <div class="observer-bar-udaya">
+              <span id="val-udaya-summary">sūryodayaḥ (udaya-tithiḥ) —</span>
+              <button id="btn-jump-sunrise" class="link-btn" title="Jump simulation time to local sunrise">Jump to Sunrise →</button>
+            </div>
+          </div>
+
+          <div class="section-intro">
+            Tap any of the <strong>five limbs (pañcāṅgam)</strong> to highlight its live geometry in the 3D planetarium.
+          </div>
+
+          <!-- 1. Tithi -->
+          <article class="p-card clickable" data-focus-card="tithi">
+            <div class="p-card-top">
+              <div>
+                <div class="p-label"><span data-deva="1. तिथिः" data-iast="1. tithiḥ">1. tithiḥ</span> <span class="p-formula">(λ☽ − λ☉) / 12°</span></div>
+                <div id="val-tithi-name" class="p-value">—</div>
+                <div id="val-tithi-sub" class="p-sub">—</div>
+              </div>
+              <div class="phase-badge">
+                <svg id="moon-phase-svg" viewBox="0 0 40 40" class="phase-svg" aria-hidden="true"></svg>
+                <span id="val-moon-illum" class="phase-pct">—</span>
+              </div>
+            </div>
+            <div class="progress-track"><div id="bar-tithi" class="progress-fill tithi-fill"></div></div>
+            <div class="p-meta-row">
+              <span id="val-tithi-angle">Δλ —</span>
+              <span id="val-tithi-bounds">—</span>
+            </div>
+          </article>
+
+          <!-- 2. Vasara -->
+          <article class="p-card clickable" data-focus-card="vasara">
+            <div class="p-card-top">
+              <div>
+                <div class="p-label"><span data-deva="2. वासरः" data-iast="2. vāsaraḥ">2. vāsaraḥ</span> <span class="p-formula">Sunrise → Sunrise</span></div>
+                <div id="val-vasara-name" class="p-value">—</div>
+                <div id="val-vasara-sub" class="p-sub">—</div>
+              </div>
+              <span id="val-sun-alt-badge" class="pill-tag">—</span>
+            </div>
+            <div id="val-vasara-notice" class="vasara-notice hidden"></div>
+            <div class="p-meta-row">
+              <span id="val-sunrise">Sunrise —</span>
+              <span id="val-sunset">Sunset —</span>
+              <span id="val-dinamana">Day —</span>
+            </div>
+          </article>
+
+          <!-- 3. Nakshatra -->
+          <article class="p-card clickable" data-focus-card="nakshatra">
+            <div class="p-card-top">
+              <div>
+                <div class="p-label"><span data-deva="3. नक्षत्रम्" data-iast="3. nakṣatram">3. nakṣatram</span> <span class="p-formula">λ☽(nir) / 13°20′</span></div>
+                <div id="val-nak-name" class="p-value">—</div>
+                <div id="val-nak-sub" class="p-sub">—</div>
+              </div>
+              <span id="val-nak-pada" class="pill-tag cyan">pādaḥ —</span>
+            </div>
+            <div class="progress-track"><div id="bar-nak" class="progress-fill nak-fill"></div></div>
+            <div class="p-meta-row">
+              <span id="val-nak-star">—</span>
+              <span id="val-nak-bounds">—</span>
+            </div>
+          </article>
+
+          <!-- 4. Yoga -->
+          <article class="p-card clickable" data-focus-card="yoga">
+            <div class="p-card-top">
+              <div>
+                <div class="p-label"><span data-deva="4. योगः" data-iast="4. yogaḥ">4. yogaḥ</span> <span class="p-formula">(λ☉ + λ☽) / 13°20′</span></div>
+                <div id="val-yoga-name" class="p-value">—</div>
+                <div id="val-yoga-sub" class="p-sub">—</div>
+              </div>
+              <span id="val-yoga-num" class="pill-tag magenta">— / 27</span>
+            </div>
+            <div class="progress-track"><div id="bar-yoga" class="progress-fill yoga-fill"></div></div>
+            <div class="p-meta-row">
+              <span id="val-yoga-sum">Σλ —</span>
+              <span id="val-yoga-bounds">—</span>
+            </div>
+          </article>
+
+          <!-- 5. Karana -->
+          <article class="p-card clickable" data-focus-card="tithi">
+            <div class="p-card-top">
+              <div>
+                <div class="p-label"><span data-deva="5. करणम्" data-iast="5. karaṇam">5. karaṇam</span> <span class="p-formula">Half-tithiḥ (6°)</span></div>
+                <div id="val-karana-name" class="p-value">—</div>
+                <div id="val-karana-sub" class="p-sub">—</div>
+              </div>
+              <span id="val-karana-num" class="pill-tag">— / 60</span>
+            </div>
+            <div class="progress-track"><div id="bar-karana" class="progress-fill karana-fill"></div></div>
+          </article>
+
+          <!-- Quick Sun & Moon Rashi / Ecliptic Summary -->
+          <div class="mini-grid">
+            <div class="mini-card">
+              <div class="mini-k"><span data-deva="सूर्यः" data-iast="sūryaḥ">sūryaḥ</span> (Sidereal)</div>
+              <div id="val-sun-rashi" class="mini-v">—</div>
+              <div id="val-sun-lon" class="mini-sub">—</div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-k"><span data-deva="चन्द्रः" data-iast="candraḥ">candraḥ</span> (Sidereal)</div>
+              <div id="val-moon-rashi" class="mini-v">—</div>
+              <div id="val-moon-lon" class="mini-sub">—</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: RAHU & KETU (ORBITAL NODES) -->
+        <section id="tab-nodes" class="tab-pane">
+          <div class="section-intro">
+            <strong>rāhuḥ ☊</strong> (Ascending Node) and <strong>ketuḥ ☋</strong> (Descending Node) are the exact geometric points where the Moon’s ~5.14° tilted orbit intersects the Earth–Sun Ecliptic plane —
+            <code>n̂ = (ĥ<sub>ecl</sub> × ĥ<sub>moon</sub>) / ‖…‖</code>.
+          </div>
+
+          <div class="control-box">
+            <div class="control-row">
+              <label for="inclination-slider">Lunar Tilt Visual Scale</label>
+              <strong id="inclination-scale-val">2.5× (12.9° visual)</strong>
+            </div>
+            <input id="inclination-slider" type="range" min="1" max="4" step="0.25" value="2.5" />
+            <div class="slider-hints">
+              <span>1× True (5.14°)</span>
+              <span>2.5× Clear</span>
+              <span>4× Exaggerated</span>
+            </div>
+          </div>
+
+          <div class="p-card node-rahu">
+            <div class="p-label"><span data-deva="राहुः ☊" data-iast="rāhuḥ ☊">rāhuḥ ☊</span> (Ascending Node — South → North)</div>
+            <div id="val-rahu-sid" class="p-value">—</div>
+            <div id="val-rahu-rashi" class="p-sub">—</div>
+            <div class="p-meta-row">
+              <span id="val-rahu-mean">Mean rāhuḥ —</span>
+              <span id="val-rahu-diff">True − Mean —</span>
+            </div>
+          </div>
+
+          <div class="p-card node-ketu">
+            <div class="p-label"><span data-deva="केतुः ☋" data-iast="ketuḥ ☋">ketuḥ ☋</span> (Descending Node — North → South)</div>
+            <div id="val-ketu-sid" class="p-value">—</div>
+            <div id="val-ketu-rashi" class="p-sub">—</div>
+            <div class="p-meta-row">
+              <span>Always 180° opposite rāhuḥ</span>
+              <span id="val-node-period">18.61 yr retrograde</span>
+            </div>
+          </div>
+
+          <div class="mini-grid">
+            <div class="mini-card">
+              <div class="mini-k">True Orbital Inclination (i)</div>
+              <div id="val-inclination" class="mini-v">—</div>
+              <div class="mini-sub">Oscillates 4.99°–5.30°</div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-k">Moon Ecliptic Latitude (β)</div>
+              <div id="val-moon-lat" class="mini-v">—</div>
+              <div id="val-moon-lat-dir" class="mini-sub">—</div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-k">Sun → Nearest Node</div>
+              <div id="val-sun-node-dist" class="mini-v">—</div>
+              <div class="mini-sub">Solar eclipse &lt; 18.5°</div>
+            </div>
+            <div class="mini-card">
+              <div class="mini-k">3D Sun–Moon Separation</div>
+              <div id="val-sep-3d" class="mini-v">—</div>
+              <div id="val-sep-topo" class="mini-sub">Topocentric —</div>
+            </div>
+          </div>
+
+          <div id="local-eclipse-card" class="vasara-notice hidden"></div>
+
+          <div class="control-box">
+            <div class="control-title">Try Node Experiments</div>
+            <div class="preset-btn-grid">
+              <button class="preset-btn" data-preset="eclipse-2024">
+                <strong>Apr 8, 2024 Eclipse</strong>
+                <span>amāvāsyā right at rāhuḥ ☊</span>
+              </button>
+              <button class="preset-btn" data-preset="eclipse-2027">
+                <strong>Aug 2, 2027 Eclipse</strong>
+                <span>amāvāsyā right at ketuḥ ☋</span>
+              </button>
+              <button class="preset-btn" data-preset="lunar-eclipse-2025">
+                <strong>Mar 14, 2025 Lunar</strong>
+                <span>pūrṇimā on the Nodal Line</span>
+              </button>
+              <button id="btn-demo-regression" class="preset-btn accent">
+                <strong>Watch 18.6-Yr Regression</strong>
+                <span>Play at 1 yr/s (retrograde)</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: EVENTS, AYANAMSA, LOCATION & SPICE KERNEL -->
+        <section id="tab-controls" class="tab-pane">
+          <!-- Mobile Time Controls Mirror -->
+          <div class="control-box mobile-only-block">
+            <div class="control-title">Time &amp; Playback</div>
+            <div class="mobile-time-row">
+              <button id="m-btn-play" class="play-btn">▶</button>
+              <select id="m-speed-select" class="speed-select">
+                <option value="60">1 min / s</option>
+                <option value="3600">1 hr / s</option>
+                <option value="21600">6 hr / s</option>
+                <option value="86400" selected>1 day / s</option>
+                <option value="604800">1 wk / s</option>
+                <option value="2592000">1 mo / s</option>
+                <option value="31557600">1 yr / s</option>
+              </select>
+              <button id="m-btn-now" class="chip-btn accent">Now</button>
+            </div>
+            <div class="mobile-step-grid">
+              <button class="chip-btn" data-step-days="-1">−1 Day</button>
+              <button class="chip-btn" data-step-days="1">+1 Day</button>
+              <button class="chip-btn" data-step-tithi="-1" data-deva="−1 तिथिः" data-iast="−1 tithiḥ">−1 tithiḥ</button>
+              <button class="chip-btn" data-step-tithi="1" data-deva="+1 तिथिः" data-iast="+1 tithiḥ">+1 tithiḥ</button>
+              <button id="m-btn-purnima" class="chip-btn" data-deva="Next पूर्णिमा" data-iast="Next pūrṇimā">Next pūrṇimā</button>
+              <button id="m-btn-amavasya" class="chip-btn" data-deva="Next अमावास्या" data-iast="Next amāvāsyā">Next amāvāsyā</button>
+            </div>
+            <input id="m-datetime-picker" type="datetime-local" class="datetime-input full-width" aria-label="Jump to UTC date" />
+          </div>
+
+          <!-- Preset Events -->
+          <div class="control-box">
+            <div class="control-title">Astronomical Presets</div>
+            <div id="presets-container" class="preset-btn-grid"></div>
+          </div>
+
+          <!-- Ayanamsa Selector -->
+          <div class="control-box">
+            <div class="control-title"><span data-deva="अयनांशः" data-iast="ayanāṁśaḥ">ayanāṁśaḥ</span> (Sidereal vs. Tropical)</div>
+            <select id="ayanamsa-select" class="full-select">
+              <option value="lahiri">Lahiri / citrapakṣaḥ (Official Indian Standard)</option>
+              <option value="raman">B. V. Raman</option>
+              <option value="fagan">Fagan–Bradley</option>
+              <option value="tropical">Tropical (sāyanam — 0° ayanāṁśaḥ)</option>
+            </select>
+            <div class="ayanamsa-readout">
+              <span>Live Offset — <strong id="val-ayanamsa-dms">—</strong></span>
+              <span id="val-ayanamsa-desc" class="muted-small">—</span>
+            </div>
+          </div>
+
+          <!-- 3D Diagram Label Font Size -->
+          <div class="control-box">
+            <div class="control-row">
+              <div class="control-title">Aa 3D Diagram Labels</div>
+              <label class="toggle-check">
+                <input id="chk-labels-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row">
+              <label for="label-size-panel">Font Size (<span class="label-script-tag">IAST</span>)</label>
+              <strong id="label-size-panel-val">100%</strong>
+            </div>
+            <input id="label-size-panel" type="range" min="0.7" max="1.65" step="0.05" value="1" aria-label="3D diagram label font size" />
+            <div class="label-size-btns">
+              <button type="button" class="chip-btn" data-label-step="-0.1">A−</button>
+              <button type="button" class="chip-btn" data-label-reset>Reset Default</button>
+              <button type="button" class="chip-btn" data-label-step="0.1">A+</button>
+            </div>
+            <div class="muted-small">Defaults — IAST 100%, देव 125% (saved separately per script).</div>
+          </div>
+
+          <!-- Observer Location (for Sunrise Vāsaraḥ, Udaya-Tithiḥ & Topocentric Parallax) -->
+          <div class="control-box" id="location-control-box">
+            <div class="control-title">📍 Observer Location (<span data-deva="देशः" data-iast="deśaḥ">deśaḥ</span> — Sunrise &amp; Parallax)</div>
+            <div class="geo-row">
+              <button id="btn-geolocate" class="chip-btn accent" title="Use current device location">📍 Use My Location</button>
+              <label class="toggle-check">
+                <input id="chk-geo-autopoll" type="checkbox" />
+                <span>Auto-poll if allowed</span>
+              </label>
+            </div>
+            <div id="geo-status" class="muted-small">Select a city, enter coordinates, or allow automatic location detection.</div>
+            <select id="location-select" class="full-select"></select>
+            <div class="latlon-row">
+              <label>Lat <input id="input-lat" type="number" step="0.0001" min="-66" max="66" /></label>
+              <label>Lon <input id="input-lon" type="number" step="0.0001" min="-180" max="180" /></label>
+            </div>
+            <div class="latlon-row">
+              <label style="flex:1.4">TZ
+                <select id="tz-select" class="speed-select" style="width:100%">
+                  <option value="">Auto (from city / lon)</option>
+                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  <option value="America/New_York">America/New_York (ET)</option>
+                  <option value="America/Chicago">America/Chicago (CT)</option>
+                  <option value="America/Denver">America/Denver (MT)</option>
+                  <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
+                  <option value="Europe/London">Europe/London (UK)</option>
+                  <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                  <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
+                  <option value="Asia/Tokyo">Asia/Tokyo (JST)</option>
+                  <option value="Australia/Sydney">Australia/Sydney (AET)</option>
+                  <option value="UTC">UTC</option>
+                </select>
+              </label>
+              <button id="btn-apply-manual-loc" class="chip-btn">Apply</button>
+            </div>
+            <div class="parallax-row">
+              <label class="toggle-check" title="Classical pañcāṅgam uses geocentric longitudes (local sunrise anchors vāsaraḥ/udaya-tithiḥ). Enable Topocentric to include your surface parallax (~1° for the Moon).">
+                <input id="chk-topocentric" type="checkbox" />
+                <span>Topocentric lunar parallax (<span id="val-parallax-delta">Δλ 0.00°</span>)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- SPICE Ephemeris Kernel Inspector -->
+          <div class="control-box">
+            <div class="control-title">🛰️ NASA JPL SPICE Ephemeris</div>
+            <div id="spice-info-text" class="spice-info-text">Loading…</div>
+            <div class="spice-actions">
+              <button id="btn-preload-full" class="chip-btn">Preload Full 1950–2050 (10.9 MB)</button>
+              <label class="chip-btn file-btn">
+                Load Custom .bsp
+                <input id="input-custom-bsp" type="file" accept=".bsp" hidden />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: SIDDHANTA GUIDE & SEARCHABLE GLOSSARY -->
+        <section id="tab-guide" class="tab-pane">
+          <div class="guide-block" id="glossary-section">
+            <div class="glossary-header">
+              <h3><span data-deva="कोशः" data-iast="kośaḥ">kośaḥ</span> • Searchable Glossary</h3>
+              <span id="glossary-count" class="glossary-count"></span>
+            </div>
+            <input
+              id="glossary-search"
+              type="search"
+              class="glossary-search-input"
+              placeholder="Search Sanskrit or English (e.g. tithi, rahu, ayanamsha, lambana, सूर्यः)…"
+              aria-label="Search Jyotisha glossary"
+            />
+            <div id="glossary-cats" class="glossary-cats" role="group" aria-label="Glossary categories"></div>
+            <div id="glossary-list" class="glossary-list"></div>
+          </div>
+
+          <div class="guide-block">
+            <h3>Why Not to Scale?</h3>
+            <p>
+              The Sun is ~390× farther from Earth than the Moon (~150 million km vs. ~384,400 km) and ~400× wider.
+              Drawing both to true scale would shrink Earth and the Moon to sub-pixel dots. Instead, this planetarium
+              plots <strong>exact NASA JPL SPICE direction vectors</strong> (from <code>de432s.bsp</code>) onto schematic radii so every celestial angle is true to reality.
+            </p>
+          </div>
+
+          <div class="guide-block">
+            <h3>The Five Limbs of pañcāṅgam (पञ्चाङ्गम्)</h3>
+            <ul>
+              <li><strong>tithiḥ (तिथिः) —</strong> Synodic lunar phase angle <code>(λ☽ − λ☉) mod 360°</code> divided into 30 segments of 12° each (15 śuklapakṣaḥ waxing + 15 kṛṣṇapakṣaḥ waning). Because it is a <em>difference</em> of longitudes, tithiḥ is <strong>independent of ayanāṁśaḥ</strong>!</li>
+              <li><strong>vāsaraḥ (वासरः) —</strong> The Vedic weekday runs from <strong>local sunrise to the next local sunrise</strong>, not midnight-to-midnight. Before dawn, the traditional day still belongs to the previous vāsaraḥ.</li>
+              <li><strong>nakṣatram (नक्षत्रम्) —</strong> The Moon’s sidereal position among 27 equal stellar mansions of <code>13°20′</code> (each split into 4 pādāḥ of <code>3°20′</code>), anchored to background stars like citrā (Spica at 180°).</li>
+              <li><strong>yogaḥ (योगः) —</strong> The combined sidereal longitude <code>(λ☉ + λ☽) mod 360°</code> divided into 27 arcs of <code>13°20′</code>, measuring the joint luni-solar progression around the zodiac.</li>
+              <li><strong>karaṇam (करणम्) —</strong> Half of a tithiḥ — every <code>6°</code> of Moon–Sun elongation (60 karaṇāni per synodic month — 4 fixed <em>sthiram</em> + 7 movable <em>caram</em> cycling 8 times).</li>
+            </ul>
+          </div>
+
+          <div class="guide-block">
+            <h3>rāhuḥ &amp; ketuḥ as Orbital Nodes</h3>
+            <p>
+              The Moon’s orbit is tilted by <strong>~5.14°</strong> relative to the Ecliptic (Earth’s orbital plane around the Sun).
+              Most New Moons (amāvāsyā) and Full Moons (pūrṇimā) pass slightly north or south of the Sun’s line of sight — so no eclipse occurs.
+            </p>
+            <p>
+              An eclipse (<em>grahaṇam</em>) happens only when amāvāsyā or pūrṇimā occurs near one of the two intersection points where the tilted lunar plane pierces the Ecliptic —
+              <strong>rāhuḥ ☊</strong> (Ascending Node, crossing south → north) and <strong>ketuḥ ☋</strong> (Descending Node, crossing north → south).
+              Due to solar gravitational torque, this nodal line precesses <strong>retrograde (clockwise)</strong> once every <strong>18.61 years</strong>.
+            </p>
+          </div>
+
+          <div class="guide-block">
+            <h3>ayanāṁśaḥ — nirayanam vs. sāyanam</h3>
+            <p>
+              Earth’s rotational axis wobbles like a top over a ~25,772-year cycle (<em>axial precession</em>), shifting the Vernal Equinox (0° sāyanam / Tropical) westward by ~50.3″ per year relative to the distant stars.
+              Traditional jyotiṣam uses the star-fixed <strong>Sidereal (nirayanam)</strong> zodiac; the ~24.2° gap between the Vernal Equinox and Sidereal 0° meṣaḥ / aśvinī is the <strong>ayanāṁśaḥ</strong>.
+              Toggle <em>Lahiri</em> vs. <em>Tropical</em> in the <strong>Time &amp; Location</strong> tab to see the entire 27-nakṣatram sphere rotate!
+            </p>
+          </div>
+
+          <div class="guide-block">
+            <h3>Classical Texts &amp; dṛk-gaṇitam Tradition</h3>
+            <p>
+              This tool follows the <strong>dṛk-gaṇitam (dṛk-pañcāṅgam)</strong> tradition — preserving classical definitions from traditional <em>jyotiṣam</em> treatises while using modern <strong>NASA JPL SPICE</strong> ephemerides so calculations match the observed sky (<em>dṛk-sāmyam</em>).
+            </p>
+            <ul>
+              <li><strong><em>sūrya-siddhāntaḥ</em> —</strong> Defines all 5 limbs of pañcāṅgam, rāhuḥ/ketuḥ (<em>pātaḥ</em>) as lunar orbital nodes governing eclipses, <em>yogatārāḥ</em> stars, and Ujjain (<em>avantī</em>) as the prime meridian (<em>madhyarekhā</em>).</li>
+              <li><strong><em>taittirīya-saṁhitā</em> &amp; <em>vedāṅga-jyotiṣam</em> —</strong> Classical enumeration of the 27 nakṣatrāṇi and their presiding devatāḥ.</li>
+              <li><strong><em>siddhānta-śiromaṇiḥ</em> (Bhāskarācārya II) &amp; Kerala School (<em>dṛggaṇitam</em>, <em>tantrasaṅgrahaḥ</em>) —</strong> Observational alignment (<em>dṛk-sāmyam</em>) and local observer parallax (<em>lambanam</em> &amp; <em>natiḥ</em>) for solar eclipses.</li>
+              <li><strong><em>nirṇayasindhuḥ / dharmasindhuḥ</em> —</strong> The <em>udaya-tithiḥ</em> rule anchoring the day’s tithiḥ to local <em>sūryodayaḥ</em> (sunrise).</li>
+              <li><strong>Indian Calendar Reform Committee (1955) —</strong> Defines the default <strong>Lahiri (citrapakṣaḥ)</strong> ayanāṁśaḥ with citrā (Spica) fixed at 180°00′ sidereal.</li>
+            </ul>
+          </div>
+
+          <div class="guide-block">
+            <h3>Mathematical Formulations</h3>
+            <div class="math-eq">
+              <div><strong>SPICE Time (DELTET) —</strong> ET − UTC = ΔAT + 32.184 + K·sin(M + EB·sin M)</div>
+              <div><strong>SPK Type 2 Chebyshev —</strong> r(t) = Σ c<sub>k</sub>·T<sub>k</sub>(s), &nbsp; v(t) = (1/R)·Σ c<sub>k</sub>·T′<sub>k</sub>(s)</div>
+              <div><strong>ayanāṁśaḥ (Lahiri) —</strong> A(T) = 23°51′40.0″ + (p<sub>A</sub>(T) + Δψ) / 3600</div>
+              <div><strong>Sidereal Longitude —</strong> λ<sub>nir</sub> = (λ<sub>say</sub> − A) mod 360°</div>
+              <div><strong>tithiḥ (0–29) —</strong> ⌊((λ☽ − λ☉) mod 360°) / 12°⌋ &nbsp;(ayanāṁśaḥ-invariant)</div>
+              <div><strong>karaṇam (0–59) —</strong> ⌊((λ☽ − λ☉) mod 360°) / 6°⌋</div>
+              <div><strong>nakṣatram (0–26) —</strong> ⌊λ☽<sub>nir</sub> / 13°20′⌋, &nbsp; pādaḥ = ⌊rem / 3°20′⌋ + 1</div>
+              <div><strong>yogaḥ (0–26) —</strong> ⌊((λ☉<sub>nir</sub> + λ☽<sub>nir</sub>) mod 360°) / 13°20′⌋</div>
+              <div><strong>vāsaraḥ &amp; sūryodayaḥ —</strong> sin h☉ = sin φ·sin δ☉ + cos φ·cos δ☉·cos H = sin(−0.8333°)</div>
+              <div><strong>True rāhuḥ ☊ / ketuḥ ☋ —</strong> h⃗ = r⃗☽ × v⃗☽, &nbsp; n̂<sub>rāhu</sub> = (ẑ<sub>ecl</sub> × ĥ) / ‖ẑ<sub>ecl</sub> × ĥ‖, &nbsp; n̂<sub>ketu</sub> = −n̂<sub>rāhu</sub></div>
+              <div><strong>WGS-84 Parallax —</strong> r⃗<sub>topo</sub> = r⃗<sub>geo</sub> − R<sub>ecl</sub>(GAST, ε)·r⃗<sub>ECEF</sub>(φ, λ<sub>obs</sub>)</div>
+            </div>
+            <p class="muted-small" style="margin-top:6px">
+              All positions use <code>kernels/de432s.bsp</code> (1950–2050) with <code>LT+S</code> (converged light-time + <code>stelab</code> stellar aberration) and IAU 1976/1980 precession &amp; nutation, verified to &lt; 0.005″ against official NASA CSPICE N0067.
+            </p>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

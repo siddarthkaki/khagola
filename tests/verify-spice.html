@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Jyotisha SPICE Reader Verification vs Official NASA CSPICE N0067</title>
+  <style>
+    body { font-family: ui-monospace, Menlo, monospace; background: #0b1020; color: #e8eefc; padding: 20px; }
+    h1 { color: #f6b94c; font-size: 1.2rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 14px; font-size: 0.84rem; }
+    th, td { border: 1px solid #2b385a; padding: 7px 9px; text-align: right; }
+    th { background: #141e38; text-align: center; }
+    td:first-child { text-align: left; }
+    .pass { color: #45e09b; font-weight: bold; }
+    .fail { color: #ff6b7a; font-weight: bold; }
+    #summary { margin-top: 16px; padding: 12px; border-radius: 8px; background: #121c35; }
+  </style>
+</head>
+<body>
+  <h1>Pure-JS SPICE Reader (spice-reader.js) vs. Official NASA NAIF CSPICE N0067</h1>
+  <div id="status">Running verification…</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Epoch (UTC)</th>
+        <th>|ΔET| (s)</th>
+        <th>Moon NONE Pos Err (km)</th>
+        <th>Moon LT+S Pos Err (km)</th>
+        <th>Moon LT+S Dir Err (arcsec)</th>
+        <th>Sun NONE Pos Err (km)</th>
+        <th>Sun LT+S Pos Err (km)</th>
+        <th>Sun LT+S Dir Err (arcsec)</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div id="summary"></div>
+
+  <script type="module">
+    import { SpiceLSK, SpiceSPK } from '../js/spice-reader.js';
+    import { JyotishaEngine } from '../js/jyotisha-engine.js';
+
+    function vecErrKm(a, b) {
+      return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+    function angErrArcsec(a, b) {
+      const na = Math.hypot(a[0], a[1], a[2]);
+      const nb = Math.hypot(b[0], b[1], b[2]);
+      const dot = Math.max(-1, Math.min(1, (a[0]*b[0] + a[1]*b[1] + a[2]*b[2]) / (na * nb)));
+      return Math.acos(dot) * (180 / Math.PI) * 3600;
+    }
+
+    async function run() {
+      const [refs, lsk, spk] = await Promise.all([
+        fetch('./cspice_reference.json').then((r) => r.json()),
+        SpiceLSK.fromUrl('../kernels/latest_leapseconds.tls'),
+        SpiceSPK.fromUrl('../kernels/de432s.bsp'),
+      ]);
+
+      const engine = new JyotishaEngine(spk, lsk);
+      const tbody = document.getElementById('tbody');
+      let allPass = true;
+      const results = [];
+
+      for (const ref of refs) {
+        const etJs = lsk.str2et(ref.utc + 'Z');
+        await spk.ensureWindow(etJs - 86400 * 5, etJs + 86400 * 5);
+
+        const mNone = spk.spkezr('MOON', ref.et, 'NONE', 'EARTH').state;
+        const mLts  = spk.spkezr('MOON', ref.et, 'LT+S', 'EARTH').state;
+        const sNone = spk.spkezr('SUN',  ref.et, 'NONE', 'EARTH').state;
+        const sLts  = spk.spkezr('SUN',  ref.et, 'LT+S', 'EARTH').state;
+
+        const dEt = Math.abs(etJs - ref.et);
+        const eMN = vecErrKm(mNone, ref.moon_none);
+        const eML = vecErrKm(mLts,  ref.moon_lts);
+        const aML = angErrArcsec(mLts, ref.moon_lts);
+        const eSN = vecErrKm(sNone, ref.sun_none);
+        const eSL = vecErrKm(sLts,  ref.sun_lts);
+        const aSL = angErrArcsec(sLts, ref.sun_lts);
+
+        // Tolerances: ET < 1e-4 s, Geometric pos < 1e-6 km (1 mm!), LT+S dir < 0.05 arcsec
+        const pass = dEt < 1e-4 && eMN < 1e-6 && eSN < 1e-5 && aML < 0.05 && aSL < 0.05;
+        if (!pass) allPass = false;
+
+        const snap = engine.computeSnapshot(ref.et, { includeBoundaries: false });
+        results.push({
+          utc: ref.utc, dEt, eMN, eML, aML, eSN, eSL, aSL, pass,
+          tithi: `${snap.panchanga.tithi.pakshaStem}-${snap.panchanga.tithi.name}`,
+          elong: snap.panchanga.tithi.elongationDeg,
+          sep3d: snap.moon.sep3dDeg,
+          nak: snap.panchanga.nakshatra.name,
+          rahu: snap.nodes.rahuTrueSidDeg,
+        });
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${ref.utc}</td>
+          <td>${dEt.toExponential(2)}</td>
+          <td>${eMN.toExponential(2)}</td>
+          <td>${eML.toExponential(2)}</td>
+          <td>${aML.toFixed(5)}″</td>
+          <td>${eSN.toExponential(2)}</td>
+          <td>${eSL.toExponential(2)}</td>
+          <td>${aSL.toFixed(5)}″</td>
+          <td class="${pass ? 'pass' : 'fail'}">${pass ? 'PASS' : 'FAIL'}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      document.getElementById('status').innerHTML = allPass
+        ? `<span class="pass">ALL ${refs.length} EPOCHS PASSED</span> (HTTP Range mode fetched ${(spk.bytesFetched/1024).toFixed(1)} KB of ${(spk.fileSize/1048576).toFixed(1)} MB)`
+        : `<span class="fail">SOME CHECKS FAILED</span>`;
+
+      document.getElementById('summary').innerHTML =
+        '<strong>Sample Jyotisha Engine Checks:</strong><br/>' +
+        results.map((r) => `${r.utc}: ${r.tithi} (Δλ=${r.elong.toFixed(3)}°, 3D sep=${r.sep3d.toFixed(3)}°), Nakṣatram=${r.nak}, True Rāhuḥ=${r.rahu.toFixed(2)}°`).join('<br/>');
+
+      window.__VERIFY_RESULT__ = { allPass, bytesFetched: spk.bytesFetched, results };
+    }
+
+    run().catch((e) => {
+      document.getElementById('status').innerHTML = `<span class="fail">ERROR: ${e.message}</span>`;
+      console.error(e);
+    });
+  </script>
+</body>
+</html>

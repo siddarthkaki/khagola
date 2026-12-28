@@ -1,0 +1,1074 @@
+/**
+ * Jyotisha Siddhanta Astronomical & Panchanga Calculation Engine
+ *
+ * Driven strictly by real NASA JPL SPICE state vectors (from spice-reader.js).
+ * Computes:
+ *   - J2000 Equatorial -> Mean Equatorial -> True Ecliptic of Date (IAU precession + nutation)
+ *   - Ayanamsa models (Lahiri/Chitrapaksha, Raman, KP, Fagan-Bradley, Tropical Sayana)
+ *   - All 5 Panchanga elements: Tithi, Vasara (sunrise-based), Nakshatra (+ Pada), Yoga, Karana
+ *   - Exact Tithi / Nakshatra / Yoga boundary times via bisection on SPICE
+ *   - True (osculating) & Mean Rahu/Ketu lunar orbital nodes, orbital inclination & eclipse proximity
+ *   - Sunrise, Sunset, solar elevation & local Sidereal Time for any geographic observer
+ */
+
+import { SEC_PER_DAY } from './spice-reader.js';
+
+export const DEG2RAD = Math.PI / 180;
+export const RAD2DEG = 180 / Math.PI;
+export const ARCSEC2RAD = Math.PI / (180 * 3600);
+export const AU_KM = 149597870.7;
+
+export function mod360(deg) {
+  const m = deg % 360;
+  return m < 0 ? m + 360 : m;
+}
+
+export function shortestAngleDeg(a, b) {
+  let d = mod360(a - b);
+  if (d > 180) d -= 360;
+  return d;
+}
+
+export function formatDMS(deg, signed = false) {
+  const neg = signed && deg < 0;
+  const val = signed ? Math.abs(deg) : mod360(deg);
+  let d = Math.floor(val);
+  let mFloat = (val - d) * 60;
+  let m = Math.floor(mFloat);
+  let s = Math.round((mFloat - m) * 60);
+  if (s === 60) { s = 0; m += 1; }
+  if (m === 60) { m = 0; d += 1; }
+  if (!signed && d === 360) d = 0;
+  const sign = neg ? '−' : (signed ? '+' : '');
+  return `${sign}${d}°${String(m).padStart(2, '0')}′${String(s).padStart(2, '0')}″`;
+}
+
+// ---------------------------------------------------------------------------
+// Classical Jyotisha Reference Tables (Devanagari + IAST + Metadata)
+// ---------------------------------------------------------------------------
+
+export const RASHIS = Object.freeze([
+  { index: 0,  name: 'meṣaḥ',      ascii: 'Mesha',      deva: 'मेषः',     en: 'Aries',       lord: 'maṅgalaḥ (Mars)',   lordDeva: 'मङ्गलः (Mars)',   color: '#e85d4a' },
+  { index: 1,  name: 'vṛṣabhaḥ',   ascii: 'Vrishabha',  deva: 'वृषभः',    en: 'Taurus',      lord: 'śukraḥ (Venus)',    lordDeva: 'शुक्रः (Venus)',   color: '#d99a4e' },
+  { index: 2,  name: 'mithunam',   ascii: 'Mithuna',    deva: 'मिथुनम्',  en: 'Gemini',      lord: 'budhaḥ (Mercury)',  lordDeva: 'बुधः (Mercury)',   color: '#d8c354' },
+  { index: 3,  name: 'karkaṭaḥ',   ascii: 'Karkata',    deva: 'कर्कटः',   en: 'Cancer',      lord: 'candraḥ (Moon)',    lordDeva: 'चन्द्रः (Moon)',   color: '#75c48c' },
+  { index: 4,  name: 'siṁhaḥ',     ascii: 'Simha',      deva: 'सिंहः',    en: 'Leo',         lord: 'sūryaḥ (Sun)',      lordDeva: 'सूर्यः (Sun)',     color: '#f29e38' },
+  { index: 5,  name: 'kanyā',      ascii: 'Kanya',      deva: 'कन्या',    en: 'Virgo',       lord: 'budhaḥ (Mercury)',  lordDeva: 'बुधः (Mercury)',   color: '#5bb8a9' },
+  { index: 6,  name: 'tulā',       ascii: 'Tula',       deva: 'तुला',     en: 'Libra',       lord: 'śukraḥ (Venus)',    lordDeva: 'शुक्रः (Venus)',   color: '#5ca9e6' },
+  { index: 7,  name: 'vṛścikaḥ',   ascii: 'Vrishchika', deva: 'वृश्चिकः', en: 'Scorpio',     lord: 'maṅgalaḥ (Mars)',   lordDeva: 'मङ्गलः (Mars)',   color: '#6b7fe6' },
+  { index: 8,  name: 'dhanuḥ',     ascii: 'Dhanus',     deva: 'धनुः',     en: 'Sagittarius', lord: 'guruḥ (Jupiter)',   lordDeva: 'गुरुः (Jupiter)',  color: '#9575e6' },
+  { index: 9,  name: 'makaraḥ',    ascii: 'Makara',     deva: 'मकरः',     en: 'Capricorn',   lord: 'śaniḥ (Saturn)',    lordDeva: 'शनिः (Saturn)',    color: '#bd75e6' },
+  { index: 10, name: 'kumbhaḥ',    ascii: 'Kumbha',     deva: 'कुम्भः',   en: 'Aquarius',    lord: 'śaniḥ (Saturn)',    lordDeva: 'शनिः (Saturn)',    color: '#e06ea8' },
+  { index: 11, name: 'mīnaḥ',      ascii: 'Meena',      deva: 'मीनः',     en: 'Pisces',      lord: 'guruḥ (Jupiter)',   lordDeva: 'गुरुः (Jupiter)',  color: '#e66c7a' },
+]);
+
+export const NAKSHATRAS = Object.freeze([
+  { index: 0,  name: 'aśvinī',           ascii: 'Ashwini',           deva: 'अश्विनी',       star: 'β Arietis (Sheratan)',         deity: 'aśvinīkumārau', deityDeva: 'अश्विनीकुमारौ' },
+  { index: 1,  name: 'bharaṇī',          ascii: 'Bharani',           deva: 'भरणी',          star: '41 Arietis',                   deity: 'yamaḥ',         deityDeva: 'यमः' },
+  { index: 2,  name: 'kṛttikā',          ascii: 'Krittika',          deva: 'कृत्तिका',      star: 'η Tauri (Alcyone / Pleiades)', deity: 'agniḥ',         deityDeva: 'अग्निः' },
+  { index: 3,  name: 'rohiṇī',           ascii: 'Rohini',            deva: 'रोहिणी',        star: 'α Tauri (Aldebaran)',          deity: 'prajāpatiḥ',    deityDeva: 'प्रजापतिः' },
+  { index: 4,  name: 'mṛgaśīrṣam',       ascii: 'Mrigashirsha',      deva: 'मृगशीर्षम्',    star: 'λ Orionis (Meissa)',           deity: 'somaḥ',         deityDeva: 'सोमः' },
+  { index: 5,  name: 'ārdrā',            ascii: 'Ardra',             deva: 'आर्द्रा',       star: 'α Orionis (Betelgeuse)',       deity: 'rudraḥ',        deityDeva: 'रुद्रः' },
+  { index: 6,  name: 'punarvasuḥ',       ascii: 'Punarvasu',         deva: 'पुनर्वसुः',     star: 'β Geminorum (Pollux)',         deity: 'aditiḥ',        deityDeva: 'अदितिः' },
+  { index: 7,  name: 'puṣyaḥ',           ascii: 'Pushya',            deva: 'पुष्यः',        star: 'δ Cancri (Asellus Australis)', deity: 'bṛhaspatiḥ',    deityDeva: 'बृहस्पतिः' },
+  { index: 8,  name: 'āśleṣā',           ascii: 'Ashlesha',          deva: 'आश्लेषा',       star: 'ε Hydrae',                     deity: 'sarpāḥ',        deityDeva: 'सर्पाः' },
+  { index: 9,  name: 'maghā',            ascii: 'Magha',             deva: 'मघा',           star: 'α Leonis (Regulus)',           deity: 'pitaraḥ',       deityDeva: 'पितरः' },
+  { index: 10, name: 'pūrvaphālgunī',    ascii: 'Purva Phalguni',    deva: 'पूर्वफाल्गुनी', star: 'δ Leonis (Zosma)',             deity: 'bhagaḥ',        deityDeva: 'भगः' },
+  { index: 11, name: 'uttaraphālgunī',   ascii: 'Uttara Phalguni',   deva: 'उत्तरफाल्गुनी', star: 'β Leonis (Denebola)',          deity: 'aryamā',        deityDeva: 'अर्यमा' },
+  { index: 12, name: 'hastaḥ',           ascii: 'Hasta',             deva: 'हस्तः',         star: 'δ Corvi (Algorab)',            deity: 'savitā',        deityDeva: 'सविता' },
+  { index: 13, name: 'citrā',            ascii: 'Chitra',            deva: 'चित्रा',        star: 'α Virginis (Spica, 180°)',     deity: 'tvaṣṭā',        deityDeva: 'त्वष्टा' },
+  { index: 14, name: 'svātī',            ascii: 'Swati',             deva: 'स्वाती',        star: 'α Boötis (Arcturus)',          deity: 'vāyuḥ',         deityDeva: 'वायुः' },
+  { index: 15, name: 'viśākhā',          ascii: 'Vishakha',          deva: 'विशाखा',        star: 'α Librae (Zubenelgenubi)',     deity: 'indrāgnī',      deityDeva: 'इन्द्राग्नी' },
+  { index: 16, name: 'anurādhā',         ascii: 'Anuradha',          deva: 'अनुराधा',       star: 'δ Scorpii (Dschubba)',         deity: 'mitraḥ',        deityDeva: 'मित्रः' },
+  { index: 17, name: 'jyeṣṭhā',          ascii: 'Jyeshtha',          deva: 'ज्येष्ठा',      star: 'α Scorpii (Antares)',          deity: 'indraḥ',        deityDeva: 'इन्द्रः' },
+  { index: 18, name: 'mūlam',            ascii: 'Mula',              deva: 'मूलम्',         star: 'λ Scorpii (Shaula)',           deity: 'nirṛtiḥ',       deityDeva: 'निरृतिः' },
+  { index: 19, name: 'pūrvāṣāḍhā',       ascii: 'Purva Ashadha',     deva: 'पूर्वाषाढा',    star: 'δ Sagittarii (Kaus Media)',    deity: 'āpaḥ',          deityDeva: 'आपः' },
+  { index: 20, name: 'uttarāṣāḍhā',      ascii: 'Uttara Ashadha',    deva: 'उत्तराषाढा',    star: 'σ Sagittarii (Nunki)',         deity: 'viśvedevāḥ',    deityDeva: 'विश्वेदेवाः' },
+  { index: 21, name: 'śravaṇaḥ',         ascii: 'Shravana',          deva: 'श्रवणः',        star: 'α Aquilae (Altair)',           deity: 'viṣṇuḥ',        deityDeva: 'विष्णुः' },
+  { index: 22, name: 'dhaniṣṭhā',        ascii: 'Dhanishtha',        deva: 'धनिष्ठा',       star: 'β Delphini (Rotanev)',         deity: 'aṣṭavasavaḥ',   deityDeva: 'अष्टवसवः' },
+  { index: 23, name: 'śatabhiṣak',       ascii: 'Shatabhisha',       deva: 'शतभिषक्',       star: 'λ Aquarii',                    deity: 'varuṇaḥ',       deityDeva: 'वरुणः' },
+  { index: 24, name: 'pūrvabhādrapadā',  ascii: 'Purva Bhadrapada',  deva: 'पूर्वभाद्रपदा', star: 'α Pegasi (Markab)',            deity: 'ajaikapāt',     deityDeva: 'अजैकपात्' },
+  { index: 25, name: 'uttarabhādrapadā', ascii: 'Uttara Bhadrapada', deva: 'उत्तरभाद्रपदा', star: 'γ Pegasi (Algenib)',           deity: 'ahirbudhnyaḥ',  deityDeva: 'अहिर्बुध्न्यः' },
+  { index: 26, name: 'revatī',           ascii: 'Revati',            deva: 'रेवती',         star: 'ζ Piscium',                    deity: 'pūṣā',          deityDeva: 'पूषा' },
+]);
+
+const TITHI_14 = [
+  { name: 'pratipadā',   ascii: 'Pratipada',   deva: 'प्रतिपदा' },
+  { name: 'dvitīyā',     ascii: 'Dvitiya',     deva: 'द्वितीया' },
+  { name: 'tṛtīyā',      ascii: 'Tritiya',     deva: 'तृतीया' },
+  { name: 'caturthī',    ascii: 'Chaturthi',   deva: 'चतुर्थी' },
+  { name: 'pañcamī',     ascii: 'Panchami',    deva: 'पञ्चमी' },
+  { name: 'ṣaṣṭhī',      ascii: 'Shashthi',    deva: 'षष्ठी' },
+  { name: 'saptamī',     ascii: 'Saptami',     deva: 'सप्तमी' },
+  { name: 'aṣṭamī',      ascii: 'Ashtami',     deva: 'अष्टमी' },
+  { name: 'navamī',      ascii: 'Navami',      deva: 'नवमी' },
+  { name: 'daśamī',      ascii: 'Dashami',     deva: 'दशमी' },
+  { name: 'ekādaśī',     ascii: 'Ekadashi',    deva: 'एकादशी' },
+  { name: 'dvādaśī',     ascii: 'Dvadashi',    deva: 'द्वादशी' },
+  { name: 'trayodaśī',   ascii: 'Trayodashi',  deva: 'त्रयोदशी' },
+  { name: 'caturdaśī',   ascii: 'Chaturdashi', deva: 'चतुर्दशी' },
+];
+
+export const TITHIS = Object.freeze([
+  ...TITHI_14.map((t, i) => ({ ...t, index: i, number: i + 1, paksha: 'śuklapakṣaḥ', pakshaStem: 'śukla', pakshaDevaStem: 'शुक्ल', pakshaDeva: 'शुक्लपक्षः', pakshaEn: 'Waxing' })),
+  { index: 14, number: 15, name: 'pūrṇimā',  ascii: 'Purnima',  deva: 'पूर्णिमा', paksha: 'śuklapakṣaḥ', pakshaStem: 'śukla', pakshaDevaStem: 'शुक्ल', pakshaDeva: 'शुक्लपक्षः', pakshaEn: 'Full Moon' },
+  ...TITHI_14.map((t, i) => ({ ...t, index: 15 + i, number: i + 1, paksha: 'kṛṣṇapakṣaḥ', pakshaStem: 'kṛṣṇa', pakshaDevaStem: 'कृष्ण', pakshaDeva: 'कृष्णपक्षः', pakshaEn: 'Waning' })),
+  { index: 29, number: 30, name: 'amāvāsyā', ascii: 'Amavasya', deva: 'अमावास्या', paksha: 'kṛṣṇapakṣaḥ', pakshaStem: 'kṛṣṇa', pakshaDevaStem: 'कृष्ण', pakshaDeva: 'कृष्णपक्षः', pakshaEn: 'New Moon' },
+]);
+
+export const YOGAS = Object.freeze([
+  { name: 'viṣkambhaḥ', deva: 'विष्कम्भः' },  { name: 'prītiḥ',     deva: 'प्रीतिः' },
+  { name: 'āyuṣmān',    deva: 'आयुष्मान्' },  { name: 'saubhāgyaḥ', deva: 'सौभाग्यः' },
+  { name: 'śobhanaḥ',   deva: 'शोभनः' },      { name: 'atigaṇḍaḥ',  deva: 'अतिगण्डः' },
+  { name: 'sukarmā',    deva: 'सुकर्मा' },    { name: 'dhṛtiḥ',     deva: 'धृतिः' },
+  { name: 'śūlaḥ',      deva: 'शूलः' },       { name: 'gaṇḍaḥ',     deva: 'गण्डः' },
+  { name: 'vṛddhiḥ',    deva: 'वृद्धिः' },    { name: 'dhruvaḥ',    deva: 'ध्रुवः' },
+  { name: 'vyāghātaḥ',  deva: 'व्याघातः' },   { name: 'harṣaṇaḥ',   deva: 'हर्षणः' },
+  { name: 'vajraḥ',     deva: 'वज्रः' },      { name: 'siddhiḥ',    deva: 'सिद्धिः' },
+  { name: 'vyatīpātaḥ', deva: 'व्यतीपातः' },  { name: 'varīyān',    deva: 'वरीयान्' },
+  { name: 'parighaḥ',   deva: 'परिघः' },      { name: 'śivaḥ',      deva: 'शिवः' },
+  { name: 'siddhaḥ',    deva: 'सिद्धः' },     { name: 'sādhyaḥ',    deva: 'साध्यः' },
+  { name: 'śubhaḥ',     deva: 'शुभः' },       { name: 'śuklaḥ',     deva: 'शुक्लः' },
+  { name: 'brahma',     deva: 'ब्रह्म' },     { name: 'indraḥ',     deva: 'इन्द्रः' },
+  { name: 'vaidhṛtiḥ',  deva: 'वैधृतिः' },
+]);
+
+const CHARA_KARANAS = [
+  { name: 'bavaḥ',    deva: 'बवः',    kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'bālavaḥ',  deva: 'बालवः',  kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'kaulavaḥ', deva: 'कौलवः',  kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'taitilaḥ', deva: 'तैतिलः', kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'garajaḥ',  deva: 'गरजः',   kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'vaṇijaḥ',  deva: 'वणिजः',  kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+  { name: 'viṣṭiḥ (bhadrā)', deva: 'विष्टिः (भद्रा)', kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
+];
+
+export const VASARAS = Object.freeze([
+  { dow: 0, name: 'ravivāsaraḥ',    alt: 'bhānuvāsaraḥ',     deva: 'रविवासरः',   en: 'Sunday',    lord: 'sūryaḥ (Sun)',          lordDeva: 'सूर्यः (Sun)' },
+  { dow: 1, name: 'somavāsaraḥ',    alt: 'induvāsaraḥ',      deva: 'सोमवासरः',   en: 'Monday',    lord: 'candraḥ (Moon)',        lordDeva: 'चन्द्रः (Moon)' },
+  { dow: 2, name: 'maṅgalavāsaraḥ', alt: 'bhaumavāsaraḥ',    deva: 'मङ्गलवासरः', en: 'Tuesday',   lord: 'maṅgalaḥ (Mars)',       lordDeva: 'मङ्गलः (Mars)' },
+  { dow: 3, name: 'budhavāsaraḥ',   alt: 'saumyavāsaraḥ',    deva: 'बुधवासरः',   en: 'Wednesday', lord: 'budhaḥ (Mercury)',      lordDeva: 'बुधः (Mercury)' },
+  { dow: 4, name: 'guruvāsaraḥ',    alt: 'bṛhaspativāsaraḥ', deva: 'गुरुवासरः',  en: 'Thursday',  lord: 'bṛhaspatiḥ (Jupiter)',  lordDeva: 'बृहस्पतिः (Jupiter)' },
+  { dow: 5, name: 'śukravāsaraḥ',   alt: 'bhṛguvāsaraḥ',     deva: 'शुक्रवासरः', en: 'Friday',    lord: 'śukraḥ (Venus)',        lordDeva: 'शुक्रः (Venus)' },
+  { dow: 6, name: 'śanivāsaraḥ',    alt: 'sthiravāsaraḥ',    deva: 'शनिवासरः',   en: 'Saturday',  lord: 'śaniḥ (Saturn)',        lordDeva: 'शनिः (Saturn)' },
+]);
+
+export const AYANAMSA_SYSTEMS = Object.freeze({
+  lahiri: {
+    id: 'lahiri',
+    name: 'Lahiri (citrapakṣaḥ)',
+    deva: 'लाहिरी (चित्रपक्षः)',
+    desc: 'Official Indian Calendar Reform Committee / Rashtriya Panchanga (23°15′00″ at 1956-03-21 → 23°51′40.0″ Mean at J2000)',
+    j2000Deg: 23 + 51 / 60 + 40.0 / 3600, // 23.86111111° Mean at J2000.0
+    useNutation: true,
+  },
+  raman: {
+    id: 'raman',
+    name: 'B. V. Raman',
+    deva: 'रामन्-अयनांशः',
+    desc: 'Classical B. V. Raman sidereal zero-point',
+    j2000Deg: 22 + 27 / 60 + 37.6 / 3600,
+    useNutation: false,
+  },
+  fagan: {
+    id: 'fagan',
+    name: 'Fagan–Bradley',
+    deva: 'फेगन्-ब्रेड्ली',
+    desc: 'Western sidereal reference (~0.88° ahead of Lahiri)',
+    j2000Deg: 24 + 44 / 60 + 12.1 / 3600,
+    useNutation: true,
+  },
+  tropical: {
+    id: 'tropical',
+    name: 'Tropical (sāyanam, 0°)',
+    deva: 'सायनम् (0°)',
+    desc: 'Measured from the moving Vernal Equinox (vasantasampātaḥ) with zero ayanāṁśaḥ',
+    j2000Deg: 0,
+    useNutation: false,
+    isTropical: true,
+  },
+});
+
+export const OBSERVER_PRESETS = Object.freeze([
+  { id: 'ujjain',    name: 'Ujjain (avantī — Classical Prime Meridian)', short: 'Ujjain',       lat: 23.1765, lon: 75.7885,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'varanasi',  name: 'Varanasi (kāśī)',                            short: 'Varanasi',     lat: 25.3176, lon: 82.9739,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'delhi',     name: 'New Delhi',                                  short: 'New Delhi',    lat: 28.6139, lon: 77.2090,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'bengaluru', name: 'Bengaluru',                                  short: 'Bengaluru',    lat: 12.9716, lon: 77.5946,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'mumbai',    name: 'Mumbai',                                     short: 'Mumbai',       lat: 19.0760, lon: 72.8777,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'chennai',   name: 'Chennai',                                    short: 'Chennai',      lat: 13.0827, lon: 80.2707,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'hyderabad', name: 'Hyderabad',                                  short: 'Hyderabad',    lat: 17.3850, lon: 78.4867,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'kolkata',   name: 'Kolkata',                                    short: 'Kolkata',      lat: 22.5726, lon: 88.3639,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'tirupati',  name: 'Tirupati',                                   short: 'Tirupati',     lat: 13.6288, lon: 79.4192,  timeZone: 'Asia/Kolkata',        tzOffsetMin: 330,  tzLabel: 'IST' },
+  { id: 'austin',    name: 'Austin, TX (US Central)',                    short: 'Austin, TX',   lat: 30.2672, lon: -97.7431, timeZone: 'America/Chicago',     tzOffsetMin: -360, tzLabel: 'CST/CDT' },
+  { id: 'nyc',       name: 'New York, NY (US Eastern)',                  short: 'New York',     lat: 40.7128, lon: -74.0060, timeZone: 'America/New_York',    tzOffsetMin: -300, tzLabel: 'EST/EDT' },
+  { id: 'sf',        name: 'San Francisco, CA (US Pacific)',             short: 'San Francisco',lat: 37.7749, lon: -122.4194,timeZone: 'America/Los_Angeles', tzOffsetMin: -480, tzLabel: 'PST/PDT' },
+  { id: 'london',    name: 'London / Greenwich (UK)',                    short: 'London',       lat: 51.4769, lon: 0.0000,   timeZone: 'Europe/London',       tzOffsetMin: 0,    tzLabel: 'GMT/BST' },
+  { id: 'dubai',     name: 'Dubai (UAE)',                                short: 'Dubai',        lat: 25.2048, lon: 55.2708,  timeZone: 'Asia/Dubai',          tzOffsetMin: 240,  tzLabel: 'GST' },
+  { id: 'singapore', name: 'Singapore',                                  short: 'Singapore',    lat: 1.3521,  lon: 103.8198, timeZone: 'Asia/Singapore',      tzOffsetMin: 480,  tzLabel: 'SGT' },
+  { id: 'tokyo',     name: 'Tokyo (Japan)',                              short: 'Tokyo',        lat: 35.6762, lon: 139.6503, timeZone: 'Asia/Tokyo',          tzOffsetMin: 540,  tzLabel: 'JST' },
+  { id: 'sydney',    name: 'Sydney (Australia)',                         short: 'Sydney',       lat: -33.8688,lon: 151.2093, timeZone: 'Australia/Sydney',    tzOffsetMin: 600,  tzLabel: 'AEST/AEDT' },
+  { id: 'utc',       name: 'UTC / Prime Meridian (0°, 0°)',              short: 'UTC (0°, 0°)', lat: 0.0000,  lon: 0.0000,   timeZone: 'UTC',                 tzOffsetMin: 0,    tzLabel: 'UTC' },
+]);
+
+const WEEKDAY_MAP = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/**
+ * Resolve exact local calendar date, time, weekday, and DST-aware UTC offset
+ * for an observer using their IANA timeZone (with fixed-offset fallback).
+ */
+export function getObserverLocalTime(dateUtc, observer) {
+  if (observer && observer.timeZone) {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: observer.timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        weekday: 'short',
+        hourCycle: 'h23',
+        timeZoneName: 'short',
+      });
+      const parts = {};
+      for (const p of fmt.formatToParts(dateUtc)) {
+        parts[p.type] = p.value;
+      }
+      const year = parseInt(parts.year, 10);
+      const month = parseInt(parts.month, 10);
+      const day = parseInt(parts.day, 10);
+      const hour = parseInt(parts.hour, 10) % 24;
+      const minute = parseInt(parts.minute, 10);
+      const second = parseInt(parts.second, 10);
+      const dow = WEEKDAY_MAP[parts.weekday] ?? dateUtc.getUTCDay();
+      const asUtcMs = Date.UTC(year, month - 1, day, hour, minute, second);
+      const tzOffsetMin = Math.round((asUtcMs - dateUtc.getTime()) / 60000);
+      const tzName = parts.timeZoneName || observer.tzLabel || 'Local';
+      return { year, month, day, hour, minute, second, dow, tzOffsetMin, tzName };
+    } catch {
+      // Fallback to fixed offset below
+    }
+  }
+  const offsetMin = observer?.tzOffsetMin ?? Math.round((observer?.lon ?? 0) / 15) * 60;
+  const d = new Date(dateUtc.getTime() + offsetMin * 60000);
+  const sign = offsetMin >= 0 ? '+' : '−';
+  const hAbs = Math.floor(Math.abs(offsetMin) / 60);
+  const mAbs = Math.abs(offsetMin) % 60;
+  const tzName = observer?.tzLabel || `UTC${sign}${hAbs}${mAbs ? ':' + String(mAbs).padStart(2, '0') : ''}`;
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    second: d.getUTCSeconds(),
+    dow: d.getUTCDay(),
+    tzOffsetMin: offsetMin,
+    tzName,
+  };
+}
+
+/**
+ * Compute WGS-84 observer surface position vector (km) in True Ecliptic of Date.
+ */
+export function getObserverEclipticKm(dateUtc, et, observer, eop) {
+  const a = 6378.137;
+  const f = 1 / 298.257223563;
+  const e2 = 2 * f - f * f;
+  const phi = observer.lat * DEG2RAD;
+  const lam = observer.lon * DEG2RAD;
+  const sinP = Math.sin(phi), cosP = Math.cos(phi);
+  const N = a / Math.sqrt(1 - e2 * sinP * sinP);
+
+  // ECEF (km)
+  const xE = N * cosP * Math.cos(lam);
+  const yE = N * cosP * Math.sin(lam);
+  const zE = N * (1 - e2) * sinP;
+
+  // Rotate by GAST -> True Equatorial of Date
+  const gastRad = getGASTDeg(dateUtc, et, eop) * DEG2RAD;
+  const cg = Math.cos(gastRad), sg = Math.sin(gastRad);
+  const xEq = xE * cg - yE * sg;
+  const yEq = xE * sg + yE * cg;
+  const zEq = zE;
+
+  // Rotate by +epsTrue around +X -> True Ecliptic of Date
+  const ce = Math.cos(eop.epsTrue), se = Math.sin(eop.epsTrue);
+  return [
+    xEq,
+    yEq * ce + zEq * se,
+    -yEq * se + zEq * ce,
+  ];
+}
+
+export const ASTRONOMICAL_PRESETS = Object.freeze([
+  {
+    id: 'now',
+    label: 'Now (Live)',
+    sub: 'Current time',
+    utcIso: null,
+    mode: 'overview',
+  },
+  {
+    id: 'eclipse-2024',
+    label: 'Apr 8, 2024 Solar Eclipse',
+    sub: 'amāvāsyā right at rāhuḥ ☊',
+    utcIso: '2024-04-08T18:18:00Z',
+    mode: 'nodes',
+  },
+  {
+    id: 'eclipse-2027',
+    label: 'Aug 2, 2027 Solar Eclipse',
+    sub: 'Total eclipse right at ketuḥ ☋',
+    utcIso: '2027-08-02T10:06:40Z',
+    mode: 'nodes',
+  },
+  {
+    id: 'lunar-eclipse-2025',
+    label: 'Mar 14, 2025 Lunar Eclipse',
+    sub: 'pūrṇimā opposite rāhuḥ (Blood Moon)',
+    utcIso: '2025-03-14T06:58:00Z',
+    mode: 'nodes',
+  },
+  {
+    id: 'sankranti-2026',
+    label: 'Jan 14, 2026 makarasaṅkrāntiḥ',
+    sub: 'Sun enters Sidereal makaraḥ (270°)',
+    utcIso: '2026-01-14T09:43:00Z',
+    mode: 'nakshatra',
+  },
+  {
+    id: 'equinox-2026',
+    label: 'Mar 20, 2026 vasantaviṣuvam',
+    sub: 'Vernal Equinox (0° sāyanam vs. ~335.8° nirayanam)',
+    utcIso: '2026-03-20T14:46:00Z',
+    mode: 'nakshatra',
+  },
+]);
+
+// ---------------------------------------------------------------------------
+// Precession, Nutation, Ecliptic Frame & Ayanamsa Math
+// ---------------------------------------------------------------------------
+
+/**
+ * Compute IAU 1976/1980 Precession + Nutation parameters for SPICE ET.
+ */
+export function getEarthOrientationParams(et) {
+  const T = et / (36525 * SEC_PER_DAY);
+  const T2 = T * T;
+  const T3 = T2 * T;
+
+  // IAU 1976 Precession angles (arcseconds -> radians)
+  const zetaA = (2306.2181 * T + 0.30188 * T2 + 0.017998 * T3) * ARCSEC2RAD;
+  const zA    = (2306.2181 * T + 1.09468 * T2 + 0.018203 * T3) * ARCSEC2RAD;
+  const thetaA= (2004.3109 * T - 0.42665 * T2 - 0.041833 * T3) * ARCSEC2RAD;
+
+  // Mean obliquity of the ecliptic (arcseconds -> radians)
+  const eps0Arcsec = 84381.448 - 46.8150 * T - 0.00059 * T2 + 0.001813 * T3;
+  const eps0 = eps0Arcsec * ARCSEC2RAD;
+
+  // Fundamental Delaunay arguments (degrees -> radians)
+  const omegaDeg = mod360(125.04452 - 1934.136261 * T + 0.0020708 * T2 + T3 / 450000);
+  const Ldeg     = mod360(280.4665 + 36000.7698 * T);
+  const LpDeg    = mod360(218.3165 + 481267.8813 * T);
+  const Mdeg     = mod360(357.5277 + 35999.0503 * T);
+  const MpDeg    = mod360(134.9630 + 477198.8674 * T);
+
+  const om = omegaDeg * DEG2RAD;
+  const L  = Ldeg * DEG2RAD;
+  const Lp = LpDeg * DEG2RAD;
+  const M  = Mdeg * DEG2RAD;
+  const Mp = MpDeg * DEG2RAD;
+
+  // Principal IAU 1980 Nutation series (arcseconds) — accurate to < 0.1"
+  const dPsiArcsec =
+    (-17.1996 - 0.01742 * T) * Math.sin(om)
+    - 1.3187 * Math.sin(2 * L)
+    - 0.2274 * Math.sin(2 * Lp)
+    + 0.2062 * Math.sin(2 * om)
+    + 0.1426 * Math.sin(M)
+    + 0.0712 * Math.sin(Mp)
+    - 0.0517 * Math.sin(2 * L + M)
+    - 0.0386 * Math.sin(2 * L - om)
+    - 0.0301 * Math.sin(2 * Lp + Mp)
+    + 0.0217 * Math.sin(2 * L - M);
+
+  const dEpsArcsec =
+    (9.2025 + 0.00089 * T) * Math.cos(om)
+    + 0.5736 * Math.cos(2 * L)
+    + 0.0977 * Math.cos(2 * Lp)
+    - 0.0895 * Math.cos(2 * om)
+    + 0.0224 * Math.cos(2 * L + M)
+    + 0.0200 * Math.cos(2 * L - om)
+    + 0.0129 * Math.cos(2 * Lp + Mp);
+
+  const dPsi = dPsiArcsec * ARCSEC2RAD;
+  const dEps = dEpsArcsec * ARCSEC2RAD;
+  const epsTrue = eps0 + dEps;
+
+  // Precession matrix P = Rz_vec(+zA) * Ry_vec(-thetaA) * Rz_vec(+zetaA)
+  const cz = Math.cos(zetaA), sz = Math.sin(zetaA);
+  const ct = Math.cos(thetaA), st = Math.sin(thetaA);
+  const cZ = Math.cos(zA),    sZ = Math.sin(zA);
+
+  const P = [
+    [cZ * ct * cz - sZ * sz, -cZ * ct * sz - sZ * cz, -cZ * st],
+    [sZ * ct * cz + cZ * sz, -sZ * ct * sz + cZ * cz, -sZ * st],
+    [st * cz,                -st * sz,                 ct],
+  ];
+
+  // General precession in longitude from J2000 (arcsec)
+  const pAArcsec = 5028.796195 * T + 1.1054348 * T2 + 0.00007964 * T3;
+
+  return { T, P, eps0, epsTrue, dPsi, dEps, dPsiArcsec, pAArcsec, meanNodeTropicalDeg: omegaDeg };
+}
+
+/**
+ * Rotate a 3-vector from J2000 Equatorial to Mean Equatorial of Date,
+ * True Equatorial of Date, and True Ecliptic of Date.
+ */
+export function j2000ToFrames(vec, eop) {
+  const [x0, y0, z0] = vec;
+  const P = eop.P;
+
+  // 1. Mean Equatorial of Date
+  const mx = P[0][0] * x0 + P[0][1] * y0 + P[0][2] * z0;
+  const my = P[1][0] * x0 + P[1][1] * y0 + P[1][2] * z0;
+  const mz = P[2][0] * x0 + P[2][1] * y0 + P[2][2] * z0;
+
+  // 2. Mean Ecliptic of Date (rotate around +X by +eps0)
+  const ce0 = Math.cos(eop.eps0), se0 = Math.sin(eop.eps0);
+  const exM = mx;
+  const eyM = my * ce0 + mz * se0;
+  const ezM = -my * se0 + mz * ce0;
+
+  // 3. True Ecliptic of Date (apply nutation in longitude +dPsi around +Z)
+  const cp = Math.cos(eop.dPsi), sp = Math.sin(eop.dPsi);
+  const ex = exM * cp - eyM * sp;
+  const ey = exM * sp + eyM * cp;
+  const ez = ezM;
+
+  // 4. True Equatorial of Date (rotate from True Ecliptic around +X by -epsTrue)
+  const ceT = Math.cos(eop.epsTrue), seT = Math.sin(eop.epsTrue);
+  const tx = ex;
+  const ty = ey * ceT - ez * seT;
+  const tz = ey * seT + ez * ceT;
+
+  const r = Math.hypot(ex, ey, ez);
+  const lonDeg = mod360(Math.atan2(ey, ex) * RAD2DEG);
+  const latDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, ez / r))) * RAD2DEG : 0;
+
+  const raDeg = mod360(Math.atan2(ty, tx) * RAD2DEG);
+  const decDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, tz / r))) * RAD2DEG : 0;
+
+  return {
+    ecl: [ex, ey, ez],
+    eqTrue: [tx, ty, tz],
+    lonDeg, // Tropical (Sayana) ecliptic longitude
+    latDeg, // Ecliptic latitude
+    raDeg,  // Apparent Right Ascension
+    decDeg, // Apparent Declination
+    distKm: r,
+  };
+}
+
+/**
+ * Compute Ayanamsa in degrees at ET for the selected system.
+ */
+export function getAyanamsaDeg(et, systemId = 'lahiri', eop = null) {
+  const sys = AYANAMSA_SYSTEMS[systemId] || AYANAMSA_SYSTEMS.lahiri;
+  if (sys.isTropical) return 0;
+  const params = eop || getEarthOrientationParams(et);
+  let ay = sys.j2000Deg + params.pAArcsec / 3600;
+  if (sys.useNutation) ay += params.dPsiArcsec / 3600;
+  return ay;
+}
+
+/**
+ * Greenwich Apparent Sidereal Time (GAST) in degrees for UTC Date & ET.
+ */
+export function getGASTDeg(dateUtc, et, eop = null) {
+  const jdUtc = dateUtc.getTime() / 86400000 + 2440587.5;
+  const dU = jdUtc - 2451545.0;
+  const T = dU / 36525.0;
+  // IAU 1982 GMST (degrees)
+  let gmst = 280.46061837 + 360.98564736629 * dU + 0.000387933 * T * T - (T * T * T) / 38710000;
+  const params = eop || getEarthOrientationParams(et);
+  // Equation of the equinoxes: dPsi * cos(epsTrue)
+  const eqEqDeg = (params.dPsiArcsec / 3600) * Math.cos(params.epsTrue);
+  return mod360(gmst + eqEqDeg);
+}
+
+// ---------------------------------------------------------------------------
+// Core Jyotisha Snapshot & Panchanga Solver
+// ---------------------------------------------------------------------------
+
+export class JyotishaEngine {
+  constructor(spk, lsk) {
+    this.spk = spk;
+    this.lsk = lsk;
+  }
+
+  /**
+   * Compute full physical + Jyotisha state at a given SPICE ET.
+   */
+  computeSnapshot(et, options = {}) {
+    const ayanamsaId = options.ayanamsa || 'lahiri';
+    const observer = options.observer || OBSERVER_PRESETS[0];
+    const includeBoundaries = options.includeBoundaries !== false;
+    const topocentric = Boolean(options.topocentric);
+
+    const eop = getEarthOrientationParams(et);
+    const ayanamsaDeg = getAyanamsaDeg(et, ayanamsaId, eop);
+    const dateUtc = this.lsk.etToDate(et);
+
+    // 1. Apparent (LT+S) geocentric positions of Sun & Moon
+    const sunApp  = this.spk.spkezr('SUN',  et, 'LT+S', 'EARTH');
+    const moonApp = this.spk.spkezr('MOON', et, 'LT+S', 'EARTH');
+
+    const sunGeo  = j2000ToFrames(sunApp.state.slice(0, 3), eop);
+    const moonGeo = j2000ToFrames(moonApp.state.slice(0, 3), eop);
+
+    // WGS-84 Topocentric parallax from observer's surface position (up to ~1° for Moon!)
+    const obsEcl = getObserverEclipticKm(dateUtc, et, observer, eop);
+    const sunTopoEcl = [sunGeo.ecl[0] - obsEcl[0], sunGeo.ecl[1] - obsEcl[1], sunGeo.ecl[2] - obsEcl[2]];
+    const moonTopoEcl = [moonGeo.ecl[0] - obsEcl[0], moonGeo.ecl[1] - obsEcl[1], moonGeo.ecl[2] - obsEcl[2]];
+    const sunTopoR = Math.hypot(...sunTopoEcl);
+    const moonTopoR = Math.hypot(...moonTopoEcl);
+    const sunTopoLonDeg = mod360(Math.atan2(sunTopoEcl[1], sunTopoEcl[0]) * RAD2DEG);
+    const moonTopoLonDeg = mod360(Math.atan2(moonTopoEcl[1], moonTopoEcl[0]) * RAD2DEG);
+    const moonTopoLatDeg = Math.asin(Math.max(-1, Math.min(1, moonTopoEcl[2] / moonTopoR))) * RAD2DEG;
+    const uSunTopo = sunTopoEcl.map((c) => c / sunTopoR);
+    const uMoonTopo = moonTopoEcl.map((c) => c / moonTopoR);
+    const topoSep3dDeg = Math.acos(Math.max(-1, Math.min(1,
+      uSunTopo[0] * uMoonTopo[0] + uSunTopo[1] * uMoonTopo[1] + uSunTopo[2] * uMoonTopo[2]
+    ))) * RAD2DEG;
+    const moonParallaxLonDeg = shortestAngleDeg(moonTopoLonDeg, moonGeo.lonDeg);
+
+    // Active reference frame for Panchanga longitudes (Geocentric = classical Drik standard; Topocentric = local parallax)
+    const sunF = topocentric
+      ? { ...sunGeo, ecl: sunTopoEcl, lonDeg: sunTopoLonDeg, distKm: sunTopoR }
+      : sunGeo;
+    const moonF = topocentric
+      ? { ...moonGeo, ecl: moonTopoEcl, lonDeg: moonTopoLonDeg, latDeg: moonTopoLatDeg, distKm: moonTopoR }
+      : moonGeo;
+
+    // Sidereal (Nirayana) longitudes
+    const sunLonSid  = mod360(sunF.lonDeg - ayanamsaDeg);
+    const moonLonSid = mod360(moonF.lonDeg - ayanamsaDeg);
+
+    // 2. Geometric geocentric Moon position + velocity for True Osculating Nodes (Rahu & Ketu)
+    const moonGeom = this.spk.spkezr('MOON', et, 'NONE', 'EARTH');
+    const rMoonEcl = j2000ToFrames(moonGeom.state.slice(0, 3), eop).ecl;
+    const vMoonEcl = j2000ToFrames(moonGeom.state.slice(3, 6), eop).ecl;
+
+    // Specific angular momentum h = r x v in True Ecliptic of Date
+    const hx = rMoonEcl[1] * vMoonEcl[2] - rMoonEcl[2] * vMoonEcl[1];
+    const hy = rMoonEcl[2] * vMoonEcl[0] - rMoonEcl[0] * vMoonEcl[2];
+    const hz = rMoonEcl[0] * vMoonEcl[1] - rMoonEcl[1] * vMoonEcl[0];
+    const hNorm = Math.hypot(hx, hy, hz);
+    const hHat = [hx / hNorm, hy / hNorm, hz / hNorm];
+
+    // Ascending Node (True Rahu) = z_hat x h_hat = (-hy, hx, 0) / hypot(hx, hy)
+    const nNorm = Math.hypot(hx, hy);
+    const rahuUnitEcl = nNorm > 1e-12 ? [-hy / nNorm, hx / nNorm, 0] : [1, 0, 0];
+    const ketuUnitEcl = [-rahuUnitEcl[0], -rahuUnitEcl[1], 0];
+
+    const rahuTrueTropDeg = mod360(Math.atan2(rahuUnitEcl[1], rahuUnitEcl[0]) * RAD2DEG);
+    const ketuTrueTropDeg = mod360(rahuTrueTropDeg + 180);
+    const rahuTrueSidDeg  = mod360(rahuTrueTropDeg - ayanamsaDeg);
+    const ketuTrueSidDeg  = mod360(ketuTrueTropDeg - ayanamsaDeg);
+
+    const rahuMeanTropDeg = eop.meanNodeTropicalDeg;
+    const rahuMeanSidDeg  = mod360(rahuMeanTropDeg - ayanamsaDeg);
+    const ketuMeanSidDeg  = mod360(rahuMeanSidDeg + 180);
+
+    const lunarInclinationDeg = Math.acos(Math.max(-1, Math.min(1, hHat[2]))) * RAD2DEG;
+
+    // 3. Panchanga Elements
+    // (a) Tithi: elongation (Moon - Sun) / 12°  [Invariant to Ayanamsa!]
+    const elongationDeg = mod360(moonF.lonDeg - sunF.lonDeg);
+    const tithiFloat = elongationDeg / 12.0;
+    const tithiIdx = Math.min(29, Math.floor(tithiFloat));
+    const tithiFrac = tithiFloat - tithiIdx;
+    const tithiInfo = TITHIS[tithiIdx];
+
+    // True 3D angular separation between Sun & Moon unit vectors
+    const uSun = sunF.ecl.map((c) => c / sunF.distKm);
+    const uMoon = moonF.ecl.map((c) => c / moonF.distKm);
+    const dotSM = Math.max(-1, Math.min(1, uSun[0] * uMoon[0] + uSun[1] * uMoon[1] + uSun[2] * uMoon[2]));
+    const sep3dDeg = Math.acos(dotSM) * RAD2DEG;
+    const illuminationFrac = 0.5 * (1 - Math.cos(sep3dDeg * DEG2RAD));
+
+    // (b) Karana: half-tithi (6° increments)
+    const karanaFloat = elongationDeg / 6.0;
+    const karanaIdx = Math.min(59, Math.floor(karanaFloat));
+    const karanaFrac = karanaFloat - karanaIdx;
+    let karanaInfo;
+    if (karanaIdx === 0) karanaInfo = { name: 'kiṁstughnaḥ', deva: 'किंस्तुघ्नः', kind: 'sthiram (Fixed)', kindDeva: 'स्थिरम् (Fixed)' };
+    else if (karanaIdx === 57) karanaInfo = { name: 'śakuniḥ', deva: 'शकुनिः', kind: 'sthiram (Fixed)', kindDeva: 'स्थिरम् (Fixed)' };
+    else if (karanaIdx === 58) karanaInfo = { name: 'catuṣpadaḥ', deva: 'चतुष्पदः', kind: 'sthiram (Fixed)', kindDeva: 'स्थिरम् (Fixed)' };
+    else if (karanaIdx === 59) karanaInfo = { name: 'nāgaḥ', deva: 'नागः', kind: 'sthiram (Fixed)', kindDeva: 'स्थिरम् (Fixed)' };
+    else karanaInfo = CHARA_KARANAS[(karanaIdx - 1) % 7];
+
+    // (c) Nakshatra: Sidereal Moon longitude / (360/27)
+    const nakWidth = 360 / 27;
+    const nakFloat = moonLonSid / nakWidth;
+    const nakIdx = Math.min(26, Math.floor(nakFloat));
+    const nakFrac = nakFloat - nakIdx;
+    const pada = Math.min(4, Math.floor(nakFrac * 4) + 1);
+    const nakInfo = NAKSHATRAS[nakIdx];
+
+    // Sun's Nakshatra & Rashi, Moon's Rashi
+    const sunNakIdx = Math.min(26, Math.floor(sunLonSid / nakWidth));
+    const sunRashi = RASHIS[Math.min(11, Math.floor(sunLonSid / 30))];
+    const moonRashi = RASHIS[Math.min(11, Math.floor(moonLonSid / 30))];
+    const rahuRashi = RASHIS[Math.min(11, Math.floor(rahuTrueSidDeg / 30))];
+    const ketuRashi = RASHIS[Math.min(11, Math.floor(ketuTrueSidDeg / 30))];
+    const rahuNak = NAKSHATRAS[Math.min(26, Math.floor(rahuTrueSidDeg / nakWidth))];
+    const ketuNak = NAKSHATRAS[Math.min(26, Math.floor(ketuTrueSidDeg / nakWidth))];
+
+    // (d) Yoga: (Sidereal Sun + Sidereal Moon) / (360/27)
+    const yogaSumDeg = mod360(sunLonSid + moonLonSid);
+    const yogaFloat = yogaSumDeg / nakWidth;
+    const yogaIdx = Math.min(26, Math.floor(yogaFloat));
+    const yogaFrac = yogaFloat - yogaIdx;
+    const yogaInfo = YOGAS[yogaIdx];
+
+    // (e) Vasara (Sunrise-based Vedic weekday) & Solar Altitude
+    const solarDay = this.computeLocalSolarDay(dateUtc, et, observer, eop, sunGeo);
+    const moonAltDeg = this._altFromBody(dateUtc, et, eop, moonGeo, observer.lat, observer.lon);
+
+    // Compute Udaya (Local Sunrise) Panchanga — the governing Tithi/Nakshatra at local Sūryodayaḥ!
+    let udaya = null;
+    if (solarDay.vedicSunriseDate) {
+      const srEt = this.lsk.dateToEt(solarDay.vedicSunriseDate);
+      if (this.spk.isCached(srEt)) {
+        const srElong = this.evalElongation(srEt, topocentric ? observer : null);
+        const srTithiIdx = Math.min(29, Math.floor(srElong / 12.0));
+        const srMoonSid = this.evalMoonSidLon(srEt, ayanamsaId, topocentric ? observer : null);
+        const srNakIdx = Math.min(26, Math.floor(srMoonSid / nakWidth));
+        const srYogaSum = this.evalYogaSum(srEt, ayanamsaId, topocentric ? observer : null);
+        const srYogaIdx = Math.min(26, Math.floor(srYogaSum / nakWidth));
+        udaya = {
+          sunriseDate: solarDay.vedicSunriseDate,
+          tithi: TITHIS[srTithiIdx],
+          nakshatra: NAKSHATRAS[srNakIdx],
+          yoga: YOGAS[srYogaIdx],
+          differsFromCurrentTithi: srTithiIdx !== tithiIdx,
+          differsFromCurrentNak: srNakIdx !== nakIdx,
+        };
+      }
+    }
+
+    // 4. Eclipse Proximity Assessment (both Geocentric & Observer-Local Topocentric!)
+    const sunDistToRahu = Math.abs(shortestAngleDeg(sunGeo.lonDeg, rahuTrueTropDeg));
+    const sunDistToKetu = Math.abs(shortestAngleDeg(sunGeo.lonDeg, ketuTrueTropDeg));
+    const nearestNodeName = sunDistToRahu <= sunDistToKetu ? 'rāhuḥ ☊' : 'ketuḥ ☋';
+    const nearestNodeDeva = sunDistToRahu <= sunDistToKetu ? 'राहुः ☊' : 'केतुः ☋';
+    const sunDistToNode = Math.min(sunDistToRahu, sunDistToKetu);
+    const moonDistToNode = Math.min(
+      Math.abs(shortestAngleDeg(moonGeo.lonDeg, rahuTrueTropDeg)),
+      Math.abs(shortestAngleDeg(moonGeo.lonDeg, ketuTrueTropDeg))
+    );
+
+    const geoElong = mod360(moonGeo.lonDeg - sunGeo.lonDeg);
+    let eclipseStatus = null;
+    const nearNew = Math.abs(shortestAngleDeg(geoElong, 0)) < 2.2;
+    const nearFull = Math.abs(shortestAngleDeg(geoElong, 180)) < 2.2;
+    if (nearNew && sunDistToNode < 18.5) {
+      const central = sep3dDeg < 0.75 || topoSep3dDeg < 0.55;
+      const visibleHere = solarDay.isDaytime && topoSep3dDeg < 0.62;
+      const localNote = !solarDay.isDaytime
+        ? `Not visible from ${observer.short || observer.name} (Sun below horizon: ${solarDay.solarAltitudeDeg.toFixed(1)}°)`
+        : visibleHere
+          ? `Visible from ${observer.short || observer.name}! Topocentric sep ${topoSep3dDeg.toFixed(2)}° (Sun alt +${solarDay.solarAltitudeDeg.toFixed(1)}°)`
+          : `Sun up in ${observer.short || observer.name} (+${solarDay.solarAltitudeDeg.toFixed(1)}°), topocentric sep ${topoSep3dDeg.toFixed(2)}°`;
+      eclipseStatus = {
+        type: 'solar',
+        label: central ? 'sūryagrahaṇam (Solar Eclipse Alignment!)' : 'Near Solar Eclipse Window',
+        labelDeva: central ? 'सूर्यग्रहणम् (Solar Eclipse Alignment!)' : 'Near Solar Eclipse Window',
+        node: nearestNodeName,
+        nodeDeva: nearestNodeDeva,
+        sepDeg: sep3dDeg,
+        topoSepDeg: topoSep3dDeg,
+        visibleHere,
+        localNote,
+        central,
+      };
+    } else if (nearFull && moonDistToNode < 12.2) {
+      const central = Math.abs(180 - sep3dDeg) < 1.1;
+      const visibleHere = moonAltDeg > -0.5;
+      const localNote = visibleHere
+        ? `Visible from ${observer.short || observer.name}! Moon altitude +${moonAltDeg.toFixed(1)}°`
+        : `Not visible from ${observer.short || observer.name} (Moon below horizon: ${moonAltDeg.toFixed(1)}°)`;
+      eclipseStatus = {
+        type: 'lunar',
+        label: central ? 'candragrahaṇam (Lunar Eclipse Alignment!)' : 'Near Lunar Eclipse Window',
+        labelDeva: central ? 'चन्द्रग्रहणम् (Lunar Eclipse Alignment!)' : 'Near Lunar Eclipse Window',
+        node: nearestNodeName,
+        nodeDeva: nearestNodeDeva,
+        sepDeg: Math.abs(180 - sep3dDeg),
+        topoSepDeg: Math.abs(180 - topoSep3dDeg),
+        visibleHere,
+        localNote,
+        central,
+      };
+    }
+
+    // 5. Optional exact boundary times (start/end of current Tithi, Nakshatra, Yoga)
+    let boundaries = null;
+    if (includeBoundaries) {
+      const obsForBounds = topocentric ? observer : null;
+      boundaries = {
+        tithi: this.findAngleBoundaries(et, (t) => this.evalElongation(t, obsForBounds), tithiIdx * 12, (tithiIdx + 1) * 12, 1.3 * SEC_PER_DAY),
+        nakshatra: this.findAngleBoundaries(et, (t) => this.evalMoonSidLon(t, ayanamsaId, obsForBounds), nakIdx * nakWidth, (nakIdx + 1) * nakWidth, 1.3 * SEC_PER_DAY),
+        yoga: this.findAngleBoundaries(et, (t) => this.evalYogaSum(t, ayanamsaId, obsForBounds), yogaIdx * nakWidth, (yogaIdx + 1) * nakWidth, 1.3 * SEC_PER_DAY),
+      };
+    }
+
+    return {
+      et,
+      dateUtc,
+      ayanamsaId,
+      ayanamsaDeg,
+      topocentric,
+      moonParallaxLonDeg,
+      topoSep3dDeg,
+      moonAltDeg,
+      obliquityDeg: eop.epsTrue * RAD2DEG,
+      gastDeg: getGASTDeg(dateUtc, et, eop),
+      localTime: solarDay.localTime,
+      udaya,
+      sun: {
+        ...sunF,
+        unitEcl: uSun,
+        lonSidDeg: sunLonSid,
+        rashi: sunRashi,
+        rashiDeg: sunLonSid % 30,
+        nakshatra: NAKSHATRAS[sunNakIdx],
+        distAU: sunF.distKm / AU_KM,
+        ltSec: sunApp.lt,
+      },
+      moon: {
+        ...moonF,
+        unitEcl: uMoon,
+        lonSidDeg: moonLonSid,
+        rashi: moonRashi,
+        rashiDeg: moonLonSid % 30,
+        ltSec: moonApp.lt,
+        illuminationFrac,
+        sep3dDeg,
+      },
+      nodes: {
+        rahuUnitEcl,
+        ketuUnitEcl,
+        orbitalNormalEcl: hHat,
+        inclinationDeg: lunarInclinationDeg,
+        rahuTrueTropDeg,
+        ketuTrueTropDeg,
+        rahuTrueSidDeg,
+        ketuTrueSidDeg,
+        rahuMeanTropDeg,
+        rahuMeanSidDeg,
+        ketuMeanSidDeg,
+        trueMinusMeanDeg: shortestAngleDeg(rahuTrueTropDeg, rahuMeanTropDeg),
+        rahuRashi,
+        ketuRashi,
+        rahuNak,
+        ketuNak,
+        sunDistToNode,
+        moonDistToNode,
+        nearestNodeName,
+        nearestNodeDeva,
+        eclipseStatus,
+      },
+      panchanga: {
+        tithi: {
+          ...tithiInfo,
+          elongationDeg,
+          progress: tithiFrac,
+          startDate: boundaries ? boundaries.tithi.start : null,
+          endDate: boundaries ? boundaries.tithi.end : null,
+        },
+        karana: {
+          ...karanaInfo,
+          index: karanaIdx,
+          number: karanaIdx + 1,
+          progress: karanaFrac,
+        },
+        nakshatra: {
+          ...nakInfo,
+          pada,
+          progress: nakFrac,
+          moonLonSidDeg: moonLonSid,
+          startDate: boundaries ? boundaries.nakshatra.start : null,
+          endDate: boundaries ? boundaries.nakshatra.end : null,
+        },
+        yoga: {
+          ...yogaInfo,
+          index: yogaIdx,
+          number: yogaIdx + 1,
+          sumDeg: yogaSumDeg,
+          progress: yogaFrac,
+          startDate: boundaries ? boundaries.yoga.start : null,
+          endDate: boundaries ? boundaries.yoga.end : null,
+        },
+        vasara: solarDay,
+      },
+    };
+  }
+
+  /**
+   * Sample the Moon's true SPICE geocentric ecliptic orbit path around `et` (±14 days)
+   * for rendering the real tilted 3D lunar orbital track.
+   */
+  sampleLunarOrbit(et, samples = 96) {
+    const halfPeriodSec = 13.7 * SEC_PER_DAY;
+    const eop = getEarthOrientationParams(et);
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const pts = [];
+    for (let i = 0; i <= samples; i++) {
+      const frac = i / samples;
+      let t = et - halfPeriodSec + frac * 2 * halfPeriodSec;
+      t = Math.max(minEt + 60, Math.min(maxEt - 60, t));
+      if (!this.spk.isCached(t)) continue;
+      const m = this.spk.spkezr('MOON', t, 'NONE', 'EARTH');
+      const f = j2000ToFrames(m.state.slice(0, 3), eop);
+      const r = f.distKm;
+      pts.push([f.ecl[0] / r, f.ecl[1] / r, f.ecl[2] / r]);
+    }
+    return pts;
+  }
+
+  // -------------------------------------------------------------------------
+  // Local Sunrise / Sunset & Vedic Vasara Computation (SPICE-driven)
+  // -------------------------------------------------------------------------
+
+  solarAltitudeDeg(dateUtc, et, latDeg, lonDeg) {
+    const eop = getEarthOrientationParams(et);
+    const sunApp = this.spk.spkezr('SUN', et, 'LT+S', 'EARTH');
+    const sunF = j2000ToFrames(sunApp.state.slice(0, 3), eop);
+    return this._altFromBody(dateUtc, et, eop, sunF, latDeg, lonDeg);
+  }
+
+  _altFromBody(dateUtc, et, eop, bodyF, latDeg, lonDeg) {
+    const gast = getGASTDeg(dateUtc, et, eop);
+    const lst = mod360(gast + lonDeg);
+    const ha = (lst - bodyF.raDeg) * DEG2RAD;
+    const phi = latDeg * DEG2RAD;
+    const dec = bodyF.decDeg * DEG2RAD;
+    const sinAlt = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha);
+    return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD2DEG;
+  }
+
+  _findSunriseSunsetInDay(localMidnightUtcMs, lat, lon) {
+    const HORIZON = -0.8333;
+    let sunriseDate = null;
+    let sunsetDate = null;
+    const [minEt, maxEt] = this.spk.getCoverage();
+
+    let prevMs = localMidnightUtcMs;
+    let prevEt = this.lsk.dateToEt(prevMs);
+    if (prevEt > minEt + 100 && prevEt + SEC_PER_DAY < maxEt - 100 && this.spk.isCached(prevEt) && this.spk.isCached(prevEt + SEC_PER_DAY)) {
+      let prevAlt = this.solarAltitudeDeg(new Date(prevMs), prevEt, lat, lon) - HORIZON;
+      const stepMs = 30 * 60000;
+      for (let i = 1; i <= 48; i++) {
+        const curMs = localMidnightUtcMs + i * stepMs;
+        const curEt = this.lsk.dateToEt(curMs);
+        const curAlt = this.solarAltitudeDeg(new Date(curMs), curEt, lat, lon) - HORIZON;
+        if (prevAlt < 0 && curAlt >= 0 && !sunriseDate) {
+          sunriseDate = this._bisectHorizon(prevMs, curMs, lat, lon, HORIZON, true);
+        } else if (prevAlt >= 0 && curAlt < 0 && !sunsetDate) {
+          sunsetDate = this._bisectHorizon(prevMs, curMs, lat, lon, HORIZON, false);
+        }
+        prevMs = curMs;
+        prevAlt = curAlt;
+      }
+    }
+    return { sunriseDate, sunsetDate };
+  }
+
+  computeLocalSolarDay(dateUtc, et, observer, eop, sunF) {
+    const lat = observer.lat;
+    const lon = observer.lon;
+    const currentAltDeg = this._altFromBody(dateUtc, et, eop, sunF, lat, lon);
+
+    // Exact DST-aware local calendar date & midnight
+    const localTime = getObserverLocalTime(dateUtc, observer);
+    const civilDow = localTime.dow;
+    const localMidnightUtcMs = Date.UTC(
+      localTime.year,
+      localTime.month - 1,
+      localTime.day,
+      0, 0, 0
+    ) - localTime.tzOffsetMin * 60000;
+
+    const HORIZON = -0.8333;
+    const { sunriseDate, sunsetDate } = this._findSunriseSunsetInDay(localMidnightUtcMs, lat, lon);
+
+    const isBeforeSunrise = sunriseDate ? dateUtc.getTime() < sunriseDate.getTime() : false;
+    const vedicDow = isBeforeSunrise ? (civilDow + 6) % 7 : civilDow;
+    const vasara = VASARAS[vedicDow];
+    const civilVasara = VASARAS[civilDow];
+
+    // If before today's sunrise, the active Vedic day began at YESTERDAY's local sunrise!
+    let vedicSunriseDate = sunriseDate;
+    if (isBeforeSunrise) {
+      const prevDay = this._findSunriseSunsetInDay(localMidnightUtcMs - 86400000, lat, lon);
+      if (prevDay.sunriseDate) vedicSunriseDate = prevDay.sunriseDate;
+    }
+
+    const dinamanaMin = (sunriseDate && sunsetDate && sunsetDate > sunriseDate)
+      ? Math.round((sunsetDate.getTime() - sunriseDate.getTime()) / 60000)
+      : null;
+
+    return {
+      ...vasara,
+      civilDow,
+      civilName: civilVasara.en,
+      isBeforeSunrise,
+      sunriseDate,
+      sunsetDate,
+      vedicSunriseDate,
+      dinamanaMin,
+      solarAltitudeDeg: currentAltDeg,
+      isDaytime: currentAltDeg >= HORIZON,
+      localTime,
+      observer,
+    };
+  }
+
+  _bisectHorizon(t0Ms, t1Ms, lat, lon, targetAlt, rising) {
+    let lo = t0Ms, hi = t1Ms;
+    for (let i = 0; i < 16; i++) {
+      const mid = 0.5 * (lo + hi);
+      const midEt = this.lsk.dateToEt(mid);
+      const val = this.solarAltitudeDeg(new Date(mid), midEt, lat, lon) - targetAlt;
+      if ((rising && val < 0) || (!rising && val > 0)) lo = mid;
+      else hi = mid;
+    }
+    return new Date(0.5 * (lo + hi));
+  }
+
+  // -------------------------------------------------------------------------
+  // Exact Boundary / Event Root-Finders on SPICE
+  // -------------------------------------------------------------------------
+
+  _evalLons(et, topocentricObserver = null) {
+    const eop = getEarthOrientationParams(et);
+    const s = j2000ToFrames(this.spk.spkezr('SUN', et, 'LT+S', 'EARTH').state.slice(0, 3), eop);
+    const m = j2000ToFrames(this.spk.spkezr('MOON', et, 'LT+S', 'EARTH').state.slice(0, 3), eop);
+    if (!topocentricObserver) {
+      return { eop, sunLon: s.lonDeg, moonLon: m.lonDeg };
+    }
+    const dateUtc = this.lsk.etToDate(et);
+    const obs = getObserverEclipticKm(dateUtc, et, topocentricObserver, eop);
+    const sunLon = mod360(Math.atan2(s.ecl[1] - obs[1], s.ecl[0] - obs[0]) * RAD2DEG);
+    const moonLon = mod360(Math.atan2(m.ecl[1] - obs[1], m.ecl[0] - obs[0]) * RAD2DEG);
+    return { eop, sunLon, moonLon };
+  }
+
+  evalElongation(et, topocentricObserver = null) {
+    const { sunLon, moonLon } = this._evalLons(et, topocentricObserver);
+    return mod360(moonLon - sunLon);
+  }
+
+  evalMoonSidLon(et, ayanamsaId, topocentricObserver = null) {
+    const { eop, moonLon } = this._evalLons(et, topocentricObserver);
+    return mod360(moonLon - getAyanamsaDeg(et, ayanamsaId, eop));
+  }
+
+  evalYogaSum(et, ayanamsaId, topocentricObserver = null) {
+    const { eop, sunLon, moonLon } = this._evalLons(et, topocentricObserver);
+    const ay = getAyanamsaDeg(et, ayanamsaId, eop);
+    return mod360((sunLon - ay) + (moonLon - ay));
+  }
+
+  /**
+   * Find start & end UTC Date when a monotonically increasing angle (mod 360)
+   * crossed lowerDeg (before et) and upperDeg (after et).
+   */
+  findAngleBoundaries(et, angleFn, lowerDeg, upperDeg, maxSearchSec) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const targetLo = mod360(lowerDeg);
+    const targetHi = mod360(upperDeg);
+
+    const search = (dir, targetDeg) => {
+      const step = dir * 3600 * 2; // 2-hour coarse steps
+      let tPrev = et;
+      let dPrev = shortestAngleDeg(angleFn(tPrev), targetDeg);
+      const maxSteps = Math.ceil(maxSearchSec / Math.abs(step));
+
+      for (let i = 1; i <= maxSteps; i++) {
+        const tCur = et + i * step;
+        if (tCur <= minEt + 60 || tCur >= maxEt - 60 || !this.spk.isCached(tCur)) return null;
+        const dCur = shortestAngleDeg(angleFn(tCur), targetDeg);
+        if ((dPrev >= 0 && dCur <= 0) || (dPrev <= 0 && dCur >= 0)) {
+          // Avoid 180° wraparound false crossing
+          if (Math.abs(dPrev - dCur) < 90) {
+            let lo = dir > 0 ? tPrev : tCur;
+            let hi = dir > 0 ? tCur : tPrev;
+            let dLo = dir > 0 ? dPrev : dCur;
+            for (let b = 0; b < 18; b++) {
+              const mid = 0.5 * (lo + hi);
+              const dMid = shortestAngleDeg(angleFn(mid), targetDeg);
+              if ((dLo <= 0 && dMid <= 0) || (dLo >= 0 && dMid >= 0)) {
+                lo = mid;
+                dLo = dMid;
+              } else {
+                hi = mid;
+              }
+            }
+            return this.lsk.etToDate(0.5 * (lo + hi));
+          }
+        }
+        tPrev = tCur;
+        dPrev = dCur;
+      }
+      return null;
+    };
+
+    return {
+      start: search(-1, targetLo),
+      end: search(+1, targetHi),
+    };
+  }
+
+  /**
+   * Find the next (or previous) exact instant when elongation reaches targetDeg (e.g. 0° Amavasya, 180° Purnima).
+   */
+  findNextElongation(et, targetDeg, dir = +1) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const step = dir * 6 * 3600; // 6-hour steps over up to 31 days
+    let tPrev = et + dir * 600; // nudge off exact current event
+    if (tPrev <= minEt + 60 || tPrev >= maxEt - 60 || !this.spk.isCached(tPrev)) return null;
+    let dPrev = shortestAngleDeg(this.evalElongation(tPrev), targetDeg);
+
+    for (let i = 1; i <= 130; i++) {
+      const tCur = tPrev + step;
+      if (tCur <= minEt + 60 || tCur >= maxEt - 60 || !this.spk.isCached(tCur)) return null;
+      const dCur = shortestAngleDeg(this.evalElongation(tCur), targetDeg);
+      if (Math.abs(dPrev - dCur) < 90 && ((dPrev <= 0 && dCur >= 0) || (dPrev >= 0 && dCur <= 0))) {
+        let lo = dir > 0 ? tPrev : tCur;
+        let hi = dir > 0 ? tCur : tPrev;
+        let dLo = dir > 0 ? dPrev : dCur;
+        for (let b = 0; b < 22; b++) {
+          const mid = 0.5 * (lo + hi);
+          const dMid = shortestAngleDeg(this.evalElongation(mid), targetDeg);
+          if ((dLo <= 0 && dMid <= 0) || (dLo >= 0 && dMid >= 0)) {
+            lo = mid;
+            dLo = dMid;
+          } else {
+            hi = mid;
+          }
+        }
+        return 0.5 * (lo + hi);
+      }
+      tPrev = tCur;
+      dPrev = dCur;
+    }
+    return null;
+  }
+}

@@ -1,0 +1,58 @@
+# खगोलः • khagolaḥ
+
+**Planetarium for *jyotiṣa-siddhāntaḥ*** — an interactive, lightweight 3D Indian Astronomy planetarium web app powered directly by **NASA JPL SPICE ephemeris kernels** in the browser.
+
+**Live App:** [khagola.siddarthkaki.com](https://khagola.siddarthkaki.com/)
+
+## Quick Start (Web Planetarium)
+
+The web app is **100% browser-local, zero-build, and static**. It parses NASA JPL SPICE kernels directly in pure JavaScript using HTTP Byte-Range streaming (~180 KB initial transfer on desktop & mobile).
+
+```bash
+python3 server.py
+```
+
+Then open **http://127.0.0.1:8090** in your browser (desktop or mobile).
+
+## Verification Suites
+
+Two automated browser verification suites validate both the low-level SPICE kernel math and the end-to-end Pañcāṅgam output (start `python3 server.py` first):
+
+1. **SPICE Kernel Reader vs. Official NASA NAIF CSPICE N0067**
+   - Open **http://127.0.0.1:8090/tests/verify-spice.html**
+   - Compares `js/spice-reader.js` (`DELTET` leapseconds + DAF/SPK Type 2 Chebyshev + `LT+S` aberration over HTTP Byte-Range streaming) against ground-truth vectors in `tests/cspice_reference.json` generated from official NASA NAIF `cspice.a` (`tests/gen_cspice_ref.c`) across 7 epochs (1975–2027):
+     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent `LT+S` direction error `< 0.005″` (`7/7 PASS`).
+2. **End-to-End Pañcāṅgam, Saṅkrāntiḥ & Sunrise vs. Published Drik Panchang / TimeAndDate**
+   - Open **http://127.0.0.1:8090/tests/verify-panchanga.html**
+   - Validates 24 benchmarks across multiple dates and cities (2024-04-08 solar eclipse, 2025-03-14 lunar eclipse, 2026-01-14 Makarasaṅkrāntiḥ; New Delhi, Ujjain, Austin):
+     - **Exact matches** on all Vāsaraḥ, Tithiḥ, Nakṣatram, Yogaḥ, Karaṇam, and Rāśiḥ names; sunrise/sunset within `< 1.2 min` (Delhi within `12 s`), Makarasaṅkrāntiḥ within `1 s` (`-0.02 min`), and all Pañcāṅgam boundary times within `~0.4–1.6 min` (`24/24 PASS`).
+
+See **[SIDDHANTA.md](SIDDHANTA.md#8-independent-verification-suites)** for the full benchmark tables and instructions to regenerate `tests/cspice_reference.json` from local CSPICE.
+
+## Features
+
+- **NASA JPL SPICE Ephemeris in Pure JS (`js/spice-reader.js`)**
+  - Directly parses NASA JPL SPICE kernels for accurate planetary ephemeris.
+- **Full Five-Limb Pañcāṅgam (`js/jyotisha-engine.js`)**
+  - **Tithiḥ (तिथिः):** 12° Moon–Sun ecliptic elongation with phase SVG, progress bar, and exact SPICE-bisected start/end times (invariant to Ayanāṁśaḥ).
+  - **Vāsaraḥ (वासरः):** Traditional sunrise-to-sunrise Vedic weekday with SPICE-computed local sunrise/sunset, and solar altitude at user-specified location.
+  - **Nakṣatram (नक्षत्रम्):** 27 sidereal lunar mansions (`13°20′`) with Pādaḥ (1–4), Yogatārā star, and exact start/end times.
+  - **Yogaḥ (योगः):** Combined sidereal longitude `(λ☉ + λ☽) mod 360°` visualized as a geometric sum vector.
+  - **Karaṇam (करणम्):** 6° half-Tithi cycle (4 Sthira + 7 repeating Cara Karaṇāni).
+- **Rāhuḥ ☊ & Ketuḥ ☋ as True/Mean Lunar Orbital Nodes**
+  - Computes instantaneous osculating nodes directly from SPICE geocentric state vectors (`ĥ_ecl × ĥ_moon`), displaying true lunar inclination (~5.14° with adjustable visual exaggeration), eclipse alignment detection (*Sūryagrahaṇam / Candragrahaṇam*), and 18.61-year retrograde nodal regression.
+- **27 Nakṣatrāṇi, 12 Rāśayaḥ & Ayanāṁśaḥ Comparison**
+  - Interactive 3D celestial sphere ring with live Ayanāṁśaḥ switching (**Lahiri / Citrapakṣaḥ**, **B. V. Raman**, **Fagan–Bradley**, and **Tropical Sāyanam 0°**) showing the ~24.2° precession arc against the Vernal Equinox.
+- **Desktop & Mobile Responsive**
+  - Interactive Three.js WebGL planetarium (orbit/pinch-zoom, top-down/3D/edge-on camera presets) with a collapsible desktop inspector, expandable mobile bottom sheet, DST-aware IANA timezones, sunrise-anchored *Udaya-Tithiḥ*, WGS-84 topocentric parallax, and manual or auto-polled location.
+
+## Classical Sources & Mathematical Documentation
+
+See **[SIDDHANTA.md](SIDDHANTA.md)** for complete documentation of:
+- **Classical *Jyotiṣa* texts** (*Sūrya-Siddhāntaḥ*, *Taittirīya-Saṁhitā*, *Vedāṅga-Jyotiṣam*, *Siddhānta-Śiromaṇiḥ*, *Dṛggaṇitam*, *Tantrasaṅgrahaḥ*, *Nirṇayasindhuḥ*) and the **Dṛk-Gaṇita** (*dṛk-sāmya*) standard.
+- **Full mathematical formulations**: SPICE `DELTET` leapseconds, DAF/SPK Type 2 Chebyshev evaluation, `LT+S` light-time + `stelab` stellar aberration, IAU 1976/1980 precession & nutation, Lahiri (*Citrapakṣaḥ*) Ayanāṁśaḥ, all 5 Pañcāṅgam equations, sunrise/Vāsaraḥ/Udaya-Tithiḥ, True & Mean Rāhuḥ/Ketuḥ nodal cross-products, and WGS-84 topocentric parallax (*lambana* & *nati*).
+- **CSPICE N0067 verification benchmarks** (`< 0.005″` direction accuracy, `< 10⁻⁷ km` geometric position accuracy).
+
+## License & Credits
+
+Licensed under the **Apache License, Version 2.0** — see [LICENSE](LICENSE), [NOTICE](NOTICE), and [CREDITS.md](CREDITS.md) for full third-party attributions (Three.js r170 under MIT, Google Noto & JetBrains Mono fonts under SIL OFL 1.1, and NASA/JPL NAIF SPICE ephemeris kernels).

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Jyotisha Pañcāṅgam Validation vs. Published Drik Panchang Benchmarks</title>
+  <style>
+    body { font-family: ui-monospace, Menlo, monospace; background: #0b1020; color: #e8eefc; padding: 20px; }
+    h1 { color: #f6b94c; font-size: 1.15rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 0.82rem; }
+    th, td { border: 1px solid #2b385a; padding: 6px 8px; text-align: left; }
+    th { background: #141e38; }
+    .pass { color: #45e09b; font-weight: bold; }
+    .warn { color: #f6b94c; font-weight: bold; }
+    .fail { color: #ff6b7a; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Pañcāṅgam End-to-End Validation vs. Published Drik Panchang Benchmarks</h1>
+  <div id="status">Running…</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Benchmark Case</th>
+        <th>Metric</th>
+        <th>Published Reference (Drik Panchang)</th>
+        <th>Our SPICE Engine</th>
+        <th>Δ / Status</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <pre id="raw" style="margin-top:16px;font-size:0.78rem;color:#9eb0d1;"></pre>
+
+  <script type="module">
+    import { SpiceLSK, SpiceSPK } from '../js/spice-reader.js';
+    import { JyotishaEngine, OBSERVER_PRESETS, getObserverLocalTime, shortestAngleDeg, mod360, j2000ToFrames, getEarthOrientationParams, getAyanamsaDeg } from '../js/jyotisha-engine.js';
+
+    function fmtHm(date, obs) {
+      if (!date) return '—';
+      const lt = getObserverLocalTime(date, obs);
+      return `${String(lt.hour).padStart(2, '0')}:${String(lt.minute).padStart(2, '0')} ${lt.tzName}`;
+    }
+
+    function diffMin(date, refIso) {
+      return (date.getTime() - Date.parse(refIso)) / 60000;
+    }
+
+    async function run() {
+      const [lsk, spk] = await Promise.all([
+        SpiceLSK.fromUrl('../kernels/latest_leapseconds.tls'),
+        SpiceSPK.fromUrl('../kernels/de432s.bsp'),
+      ]);
+      const engine = new JyotishaEngine(spk, lsk);
+      const delhi = OBSERVER_PRESETS.find((o) => o.id === 'delhi');
+      const ujjain = OBSERVER_PRESETS.find((o) => o.id === 'ujjain');
+      const austin = OBSERVER_PRESETS.find((o) => o.id === 'austin');
+
+      const rows = [];
+      const add = (label, metric, ref, got, deltaMin, tolMin = 2.0) => {
+        const ok = deltaMin === null ? got === ref : Math.abs(deltaMin) <= tolMin;
+        rows.push({ label, metric, ref, got, delta: deltaMin === null ? (ok ? 'EXACT' : 'MISMATCH') : `${deltaMin >= 0 ? '+' : ''}${deltaMin.toFixed(2)} min`, ok });
+      };
+
+      // --- CASE 1: New Delhi, Apr 8, 2024 (checked at 09:00 IST = 03:30 UTC) ---
+      const et1 = lsk.str2et('2024-04-08T03:30:00Z');
+      await spk.ensureWindow(et1 - 86400 * 5, et1 + 86400 * 5);
+      const s1 = engine.computeSnapshot(et1, { observer: delhi, ayanamsa: 'lahiri', includeBoundaries: true });
+
+      add('2024-04-08 Delhi', 'vāsaraḥ', 'somavāsaraḥ', s1.panchanga.vasara.name, null);
+      add('2024-04-08 Delhi', 'Sunrise', '06:03 IST', fmtHm(s1.panchanga.vasara.sunriseDate, delhi), diffMin(s1.panchanga.vasara.sunriseDate, '2024-04-08T00:33:00Z'), 2.5);
+      add('2024-04-08 Delhi', 'Sunset',  '18:43 IST', fmtHm(s1.panchanga.vasara.sunsetDate, delhi),  diffMin(s1.panchanga.vasara.sunsetDate,  '2024-04-08T13:13:00Z'), 2.5);
+      add('2024-04-08 Delhi', 'tithiḥ @ 09:00 IST', 'amāvāsyā', s1.panchanga.tithi.name, null);
+      add('2024-04-08 Delhi', 'amāvāsyā ends', '23:50 IST', fmtHm(s1.panchanga.tithi.endDate, delhi), diffMin(s1.panchanga.tithi.endDate, '2024-04-08T18:20:00Z'), 2.0);
+      add('2024-04-08 Delhi', 'nakṣatram @ 09:00 IST', 'uttarabhādrapadā', s1.panchanga.nakshatra.name, null);
+      add('2024-04-08 Delhi', 'uttarabhādrapadā ends', '10:12 IST', fmtHm(s1.panchanga.nakshatra.endDate, delhi), diffMin(s1.panchanga.nakshatra.endDate, '2024-04-08T04:42:00Z'), 2.0);
+      add('2024-04-08 Delhi', 'yogaḥ @ 09:00 IST', 'indraḥ', s1.panchanga.yoga.name, null);
+      add('2024-04-08 Delhi', 'indraḥ yogaḥ ends', '18:14 IST', fmtHm(s1.panchanga.yoga.endDate, delhi), diffMin(s1.panchanga.yoga.endDate, '2024-04-08T12:44:00Z'), 2.0);
+      add('2024-04-08 Delhi', 'karaṇam @ 09:00 IST', 'catuṣpadaḥ', s1.panchanga.karana.name, null);
+
+      // Check Karana transition (Chatushpada -> Naga at 354° elongation)
+      const etKar1 = engine.findNextElongation(et1, 354, +1);
+      const dKar1 = lsk.etToDate(etKar1);
+      add('2024-04-08 Delhi', 'catuṣpadaḥ ends (→ nāgaḥ)', '13:34 IST', fmtHm(dKar1, delhi), diffMin(dKar1, '2024-04-08T08:04:00Z'), 2.0);
+
+      // --- CASE 2: New Delhi, Mar 14, 2025 (checked at 09:00 IST = 03:30 UTC) ---
+      const et2 = lsk.str2et('2025-03-14T03:30:00Z');
+      await spk.ensureWindow(et2 - 86400 * 5, et2 + 86400 * 5);
+      const s2 = engine.computeSnapshot(et2, { observer: delhi, ayanamsa: 'lahiri', includeBoundaries: true });
+
+      add('2025-03-14 Delhi', 'vāsaraḥ', 'śukravāsaraḥ', s2.panchanga.vasara.name, null);
+      add('2025-03-14 Delhi', 'Sunrise', '06:32 IST', fmtHm(s2.panchanga.vasara.sunriseDate, delhi), diffMin(s2.panchanga.vasara.sunriseDate, '2025-03-14T01:02:00Z'), 2.5);
+      add('2025-03-14 Delhi', 'Sunset',  '18:29 IST', fmtHm(s2.panchanga.vasara.sunsetDate, delhi),  diffMin(s2.panchanga.vasara.sunsetDate,  '2025-03-14T12:59:00Z'), 2.5);
+      add('2025-03-14 Delhi', 'tithiḥ @ 09:00 IST', 'pūrṇimā', s2.panchanga.tithi.name, null);
+      add('2025-03-14 Delhi', 'pūrṇimā ends', '12:23 IST', fmtHm(s2.panchanga.tithi.endDate, delhi), diffMin(s2.panchanga.tithi.endDate, '2025-03-14T06:53:00Z'), 2.0);
+      add('2025-03-14 Delhi', 'nakṣatram @ 09:00 IST', 'uttaraphālgunī', s2.panchanga.nakshatra.name, null);
+      add('2025-03-14 Delhi', 'yogaḥ @ 09:00 IST', 'śūlaḥ', s2.panchanga.yoga.name, null);
+      add('2025-03-14 Delhi', 'śūlaḥ yogaḥ ends', '13:24 IST', fmtHm(s2.panchanga.yoga.endDate, delhi), diffMin(s2.panchanga.yoga.endDate, '2025-03-14T07:54:00Z'), 2.0);
+      add('2025-03-14 Delhi', 'karaṇam @ 09:00 IST', 'bavaḥ', s2.panchanga.karana.name, null);
+      add('2025-03-14 Delhi', 'Moon rāśiḥ @ 09:00 IST', 'siṁhaḥ', s2.moon.rashi.name, null);
+
+      // --- CASE 3: Makarasaṅkrāntiḥ Jan 14, 2026 (Sun Sidereal Lon = 270°) ---
+      const et3 = lsk.str2et('2026-01-14T09:00:00Z');
+      await spk.ensureWindow(et3 - 86400 * 5, et3 + 86400 * 5);
+      const sunSidFn = (t) => {
+        const eop = getEarthOrientationParams(t);
+        const sf = j2000ToFrames(spk.spkezr('SUN', t, 'LT+S', 'EARTH').state.slice(0, 3), eop);
+        return mod360(sf.lonDeg - getAyanamsaDeg(t, 'lahiri', eop));
+      };
+      // Bisect Sun crossing 270.0°
+      let lo = lsk.str2et('2026-01-14T06:00:00Z');
+      let hi = lsk.str2et('2026-01-14T14:00:00Z');
+      for (let i = 0; i < 24; i++) {
+        const mid = 0.5 * (lo + hi);
+        if (shortestAngleDeg(sunSidFn(mid), 270) < 0) lo = mid;
+        else hi = mid;
+      }
+      const dSank = lsk.etToDate(0.5 * (lo + hi));
+      add('2026-01-14 Delhi', 'Makarasaṅkrāntiḥ (λ☉=270°)', '15:13 IST', fmtHm(dSank, delhi), diffMin(dSank, '2026-01-14T09:43:00Z'), 2.0);
+
+      // --- CASE 4: Ujjain & Austin Sunrise/Sunset on Apr 8, 2024 ---
+      const sUjj = engine.computeSnapshot(lsk.str2et('2024-04-08T06:00:00Z'), { observer: ujjain, includeBoundaries: false });
+      const sAus = engine.computeSnapshot(lsk.str2et('2024-04-08T18:18:00Z'), { observer: austin, includeBoundaries: false });
+      add('2024-04-08 Ujjain', 'Sunrise', '06:12 IST', fmtHm(sUjj.panchanga.vasara.sunriseDate, ujjain), diffMin(sUjj.panchanga.vasara.sunriseDate, '2024-04-08T00:42:00Z'), 2.5);
+      add('2024-04-08 Ujjain', 'Sunset',  '18:44 IST', fmtHm(sUjj.panchanga.vasara.sunsetDate, ujjain),  diffMin(sUjj.panchanga.vasara.sunsetDate,  '2024-04-08T13:14:00Z'), 2.5);
+
+      const tbody = document.getElementById('tbody');
+      let passed = 0;
+      for (const r of rows) {
+        if (r.ok) passed++;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${r.label}</td><td>${r.metric}</td><td>${r.ref}</td><td>${r.got}</td><td class="${r.ok ? 'pass' : 'fail'}">${r.delta} ${r.ok ? 'PASS' : 'FAIL'}</td>`;
+        tbody.appendChild(tr);
+      }
+
+      document.getElementById('status').innerHTML =
+        `<span class="${passed === rows.length ? 'pass' : 'fail'}">${passed}/${rows.length} BENCHMARKS PASSED</span>`;
+
+      document.getElementById('raw').textContent =
+        `Austin 2024-04-08 Sunrise: ${fmtHm(sAus.panchanga.vasara.sunriseDate, austin)}, Sunset: ${fmtHm(sAus.panchanga.vasara.sunsetDate, austin)}\n` +
+        `Lahiri Ayanāṁśaḥ 2024-04-08: ${s1.ayanamsaDeg.toFixed(6)}°\n` +
+        `Lahiri Ayanāṁśaḥ 2026-01-14: ${getAyanamsaDeg(0.5*(lo+hi), 'lahiri').toFixed(6)}°\n` +
+        `Makarasaṅkrāntiḥ UTC: ${dSank.toISOString()}`;
+
+      window.__PANCHANGA_VERIFY__ = { passed, total: rows.length, rows };
+    }
+    run().catch((e) => {
+      document.getElementById('status').innerHTML = `<span class="fail">ERROR: ${e.message}</span>`;
+      console.error(e);
+    });
+  </script>
+</body>
+</html>

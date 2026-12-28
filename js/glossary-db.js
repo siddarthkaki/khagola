@@ -1,0 +1,351 @@
+/**
+ * Searchable Glossary of jyotiṣa-siddhāntaḥ & Astronomical Terms
+ *
+ * All Sanskrit headwords (Devanagari & lowercase IAST) follow Pāṇinian Prathamā Vibhakti.
+ * Modeled after Viracitam's searchable glossary with diacritic-tolerant &
+ * casual phonetic matching, category filters, and optional 3D camera focus links.
+ */
+
+export const GLOSSARY_CATEGORIES = Object.freeze([
+  { id: 'all',       label: 'All' },
+  { id: 'panchanga', label: 'pañcāṅgam' },
+  { id: 'nodes',     label: 'Nodes & Eclipses' },
+  { id: 'sky',       label: 'Sky & ayanāṁśaḥ' },
+  { id: 'siddhanta', label: 'siddhāntaḥ & SPICE' },
+]);
+
+export const GLOSSARY_TERMS = Object.freeze([
+  // --- pañcāṅgam ---
+  {
+    term: 'pañcāṅgam',
+    deva: 'पञ्चाङ्गम्',
+    cat: 'panchanga',
+    keywords: 'panchanga panchang five limbs calendar almanac',
+    def: 'Literally "five limbs" (pañca + aṅgam) — the classical Indian astronomical almanac tracking tithiḥ, vāsaraḥ, nakṣatram, yogaḥ, and karaṇam.',
+  },
+  {
+    term: 'tithiḥ',
+    deva: 'तिथिः',
+    cat: 'panchanga',
+    focus: 'tithi',
+    keywords: 'tithi lunar day elongation phase 12 degrees synodic',
+    def: 'One lunar day defined by each 12° increment of Moon–Sun ecliptic elongation, (λ☽ − λ☉) mod 360°. Thirty tithayaḥ span one synodic month (~29.53 days). Because it is a relative angle, tithiḥ is completely independent of ayanāṁśaḥ.',
+  },
+  {
+    term: 'pakṣaḥ (śuklapakṣaḥ / kṛṣṇapakṣaḥ)',
+    deva: 'पक्षः (शुक्लपक्षः • कृष्णपक्षः)',
+    cat: 'panchanga',
+    focus: 'tithi',
+    keywords: 'paksha shukla krishna waxing waning fortnight bright dark',
+    def: 'One lunar fortnight of 15 tithayaḥ. śuklapakṣaḥ (bright/waxing, 0°–180° elongation) runs from pratipadā to pūrṇimā; kṛṣṇapakṣaḥ (dark/waning, 180°–360°) runs from pratipadā to amāvāsyā.',
+  },
+  {
+    term: 'pūrṇimā',
+    deva: 'पूर्णिमा',
+    cat: 'panchanga',
+    focus: 'tithi',
+    keywords: 'purnima full moon 180 opposition',
+    def: 'The 15th tithiḥ of śuklapakṣaḥ (168°–180° Moon–Sun elongation), culminating at exact geocentric opposition (180°, Full Moon).',
+  },
+  {
+    term: 'amāvāsyā',
+    deva: 'अमावास्या',
+    cat: 'panchanga',
+    focus: 'tithi',
+    keywords: 'amavasya new moon conjunction 0 360',
+    def: 'The 30th tithiḥ concluding kṛṣṇapakṣaḥ (348°–360° elongation), culminating at exact geocentric conjunction (0°, New Moon).',
+  },
+  {
+    term: 'udaya-tithiḥ',
+    deva: 'उदयतिथिः',
+    cat: 'panchanga',
+    focus: 'vasara',
+    keywords: 'udaya tithi sunrise governing festival day nirnayasindhu',
+    def: 'The tithiḥ prevailing at local sunrise (sūryodayaḥ). Per nirṇayasindhuḥ and dharmasindhuḥ, udaya-tithiḥ governs the traditional civil and festival day for an observer’s location.',
+  },
+  {
+    term: 'vāsaraḥ',
+    deva: 'वासरः',
+    cat: 'panchanga',
+    focus: 'vasara',
+    keywords: 'vasara vara weekday day ravivasara somavasara savana sunrise',
+    def: 'The Vedic solar weekday (ravivāsaraḥ through śanivāsaraḥ), measured strictly from local sunrise to the next local sunrise (sāvana day), not midnight-to-midnight.',
+  },
+  {
+    term: 'sūryodayaḥ & sūryāstaḥ',
+    deva: 'सूर्योदयः • सूर्यास्तः',
+    cat: 'panchanga',
+    focus: 'vasara',
+    keywords: 'suryodaya suryasta sunrise sunset horizon refraction',
+    def: 'Local sunrise and sunset, solved from SPICE apparent solar altitude crossing −0.8333° (accounting for solar semi-diameter 16′ and standard atmospheric refraction 34′).',
+  },
+  {
+    term: 'dinamānam',
+    deva: 'दिनमानम्',
+    cat: 'panchanga',
+    focus: 'vasara',
+    keywords: 'dinamana daylight duration length of day ratrimana',
+    def: 'The total duration of daytime from local sūryodayaḥ (sunrise) to sūryāstaḥ (sunset) at the observer’s latitude and date.',
+  },
+  {
+    term: 'nakṣatram',
+    deva: 'नक्षत्रम्',
+    cat: 'panchanga',
+    focus: 'nakshatra',
+    keywords: 'nakshatra lunar mansion 27 stars 13 20 ashwini rohini chitra',
+    def: 'One of 27 equal sidereal divisions of the 360° ecliptic (13°20′ each), tracking the Moon’s nightly progression against the fixed stars from aśvinī (0°) to revatī (360°).',
+  },
+  {
+    term: 'pādaḥ',
+    deva: 'पादः',
+    cat: 'panchanga',
+    focus: 'nakshatra',
+    keywords: 'pada quarter charana 3 20 navamsa',
+    def: 'One quarter of a nakṣatram (3°20′ of sidereal longitude; 108 pādāḥ across the 360° zodiac). Each rāśiḥ (30°) spans exactly 9 pādāḥ (2.25 nakṣatrāṇi).',
+  },
+  {
+    term: 'yogatārā',
+    deva: 'योगतारा',
+    cat: 'panchanga',
+    focus: 'nakshatra',
+    keywords: 'yogatara junction star spica aldebaran regulus antares',
+    def: 'The principal identifying ("junction") star of a nakṣatram cataloged in the sūrya-siddhāntaḥ — e.g., citrā (Spica, α Virginis at 180°), rohiṇī (Aldebaran), maghā (Regulus), jyeṣṭhā (Antares).',
+  },
+  {
+    term: 'yogaḥ',
+    deva: 'योगः',
+    cat: 'panchanga',
+    focus: 'yoga',
+    keywords: 'yoga sum longitude 27 vishkambha priti vaidhriti',
+    def: 'The combined sidereal longitude (λ☉ + λ☽) mod 360° divided into 27 arcs of 13°20′ (viṣkambhaḥ through vaidhṛtiḥ), advancing ~14.2° per day.',
+  },
+  {
+    term: 'karaṇam (caram / sthiram)',
+    deva: 'करणम् (चरम् • स्थिरम्)',
+    cat: 'panchanga',
+    focus: 'tithi',
+    keywords: 'karana half tithi 6 degrees bava balava vishti bhadra naga shakuni',
+    def: 'Half of a tithiḥ (6° of Moon–Sun elongation; 60 per synodic month). Consists of 4 fixed (sthiram) karaṇāni around amāvāsyā and 7 movable (caram) karaṇāni cycling 8 times.',
+  },
+
+  // --- Nodes & Eclipses ---
+  {
+    term: 'rāhuḥ (☊)',
+    deva: 'राहुः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'rahu ascending north lunar node eclipse intersection',
+    def: 'The Lunar Ascending Node — the exact geometric point where the Moon’s ~5.14°-tilted orbital plane pierces the Ecliptic moving south-to-north. Computed as n̂ = (ẑ_ecl × ĥ_moon) / ‖…‖.',
+  },
+  {
+    term: 'ketuḥ (☋)',
+    deva: 'केतुः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'ketu descending south lunar node 180 opposite',
+    def: 'The Lunar Descending Node, always exactly 180° opposite rāhuḥ, where the Moon crosses the Ecliptic plane moving north-to-south.',
+  },
+  {
+    term: 'pātaḥ',
+    deva: 'पातः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'pata node intersection retrograde 18.6 years nodal regression',
+    def: 'Classical siddhāntaḥ term for an orbital node (intersection of two orbital planes). Due to solar gravitational torque, the Moon’s nodal line regresses clockwise (retrograde) around the zodiac once every 18.61 years.',
+  },
+  {
+    term: 'sphuṭaḥ vs. madhyamaḥ',
+    deva: 'स्फुटः • मध्यमः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'sphuta madhyama true mean osculating node equation of center',
+    def: 'sphuṭaḥ denotes the true instantaneous position (e.g., True rāhuḥ from SPICE r⃗ × v⃗), whereas madhyamaḥ denotes the smooth uniform-rate mean motion (Mean rāhuḥ, differing from True by up to ~1.7°).',
+  },
+  {
+    term: 'sūryagrahaṇam',
+    deva: 'सूर्यग्रहणम्',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'surya grahana solar eclipse amavasya totality',
+    def: 'A Solar Eclipse — occurs only when amāvāsyā (New Moon) falls within ~18.5° of rāhuḥ or ketuḥ so the Moon’s shadow strikes Earth. Local visibility depends strongly on observer parallax.',
+  },
+  {
+    term: 'candragrahaṇam',
+    deva: 'चन्द्रग्रहणम्',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'chandra grahana lunar eclipse purnima blood moon shadow',
+    def: 'A Lunar Eclipse — occurs when pūrṇimā (Full Moon) falls within ~12.2° of rāhuḥ or ketuḥ so the Moon passes into Earth’s umbral shadow. Visible anywhere the Moon is above the horizon.',
+  },
+  {
+    term: 'śaraḥ / vikṣepaḥ (β)',
+    deva: 'शरः • विक्षेपः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'shara vikshepa celestial ecliptic latitude beta inclination 5.14',
+    def: 'Celestial (ecliptic) latitude β — a body’s angular distance north (uttaraḥ, +) or south (dakṣiṇaḥ, −) of the Ecliptic plane. The Moon reaches up to ±5.14°; β = 0° right at rāhuḥ and ketuḥ.',
+  },
+  {
+    term: 'lambanam & natiḥ',
+    deva: 'लम्बनम् • नतिः',
+    cat: 'nodes',
+    focus: 'nodes',
+    keywords: 'lambana nati parallax topocentric wgs84 eclipse visibility',
+    def: 'Classical siddhāntaḥ terms for observer parallax in ecliptic longitude (lambanam) and latitude (natiḥ). Because the Moon is only ~60 Earth radii away, surface position shifts its apparent sky direction by up to ~1°.',
+  },
+
+  // --- Sky, Zodiac & ayanāṁśaḥ ---
+  {
+    term: 'krāntivṛttam',
+    deva: 'क्रान्तिवृत्तम्',
+    cat: 'sky',
+    focus: 'overview',
+    keywords: 'krantivritta ecliptic plane sun apparent path zodiac',
+    def: 'The Ecliptic — the apparent annual path of the Sun on the celestial sphere (equivalently, Earth’s orbital plane around the Sun), inclined ~23.44° to the celestial equator.',
+  },
+  {
+    term: 'rāśiḥ',
+    deva: 'राशिः',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'rashi sign zodiac 12 30 degrees mesha vrishabha makara meena',
+    def: 'One of 12 equal 30° sidereal zodiac sectors along the Ecliptic (meṣaḥ through mīnaḥ). The Sun spends ~1 month per rāśiḥ; the Moon spends ~2.25 days per rāśiḥ.',
+  },
+  {
+    term: 'ayanāṁśaḥ',
+    deva: 'अयनांशः',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'ayanamsa ayanamsha precession equinox 24 degrees lahiri',
+    def: 'The accumulated angular offset (~24.2° today, increasing ~50.29″/yr) between the moving Tropical Vernal Equinox (0° sāyanam) and the star-fixed Sidereal zero-point (0° meṣaḥ / aśvinī) caused by Earth’s 25,772-year axial precession.',
+  },
+  {
+    term: 'nirayanam',
+    deva: 'निरयनम्',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'nirayana sidereal fixed stars zodiac',
+    def: 'The Sidereal reference frame fixed to distant background stars, λ_nir = (λ_say − ayanāṁśaḥ) mod 360°. Used for nakṣatrāṇi, rāśayaḥ, yogaḥ, and saṅkrāntiḥ in traditional jyotiṣam.',
+  },
+  {
+    term: 'sāyanam',
+    deva: 'सायनम्',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'sayana tropical vernal equinox seasons',
+    def: 'The Tropical reference frame measured from the moving Vernal Equinox (vasantasampātaḥ, 0° sāyanam). Tied to Earth’s seasons (solstices and equinoxes).',
+  },
+  {
+    term: 'citrapakṣaḥ (Lahiri)',
+    deva: 'चित्रपक्षः (लाहिरी)',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'chitrapaksha lahiri spica 180 official indian calendar reform committee',
+    def: 'The official Indian Astronomical Ephemeris / rāṣṭrīya-pañcāṅgam ayanāṁśaḥ system (1955 Calendar Reform Committee), anchoring citrā (Spica) at 180°00′ sidereal (23°15′00″ on 1956-03-21 → 23°51′40″ Mean at J2000).',
+  },
+  {
+    term: 'saṅkrāntiḥ',
+    deva: 'सङ्क्रान्तिः',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'sankranti makara transit ingress solar month',
+    def: 'The exact instant the Sun crosses a 30° sidereal rāśiḥ boundary (e.g., makarasaṅkrāntiḥ when λ☉_nir = 270°, marking the solar ingress into makaraḥ).',
+  },
+  {
+    term: 'viṣuvam (vasantasampātaḥ)',
+    deva: 'विषुवम् (वसन्तसम्पातः)',
+    cat: 'sky',
+    focus: 'nakshatra',
+    keywords: 'vishuva equinox vernal autumnal equal day night',
+    def: 'An Equinox — when the Sun crosses the celestial equator (0° or 180° sāyanam), yielding nearly equal day and night worldwide. vasantasampātaḥ is the March Vernal Equinox.',
+  },
+  {
+    term: 'ayanam (uttarāyaṇam / dakṣiṇāyanam)',
+    deva: 'अयनम् (उत्तरायणम् • दक्षिणायनम्)',
+    cat: 'sky',
+    focus: 'overview',
+    keywords: 'ayana uttarayana dakshinayana solstice winter summer northward southward',
+    def: 'The half-yearly northward (uttarāyaṇam, from Winter Solstice 270° sāyanam) and southward (dakṣiṇāyanam, from Summer Solstice 90° sāyanam) courses of the Sun in declination.',
+  },
+  {
+    term: 'madhyarekhā (avantī / ujjayinī)',
+    deva: 'मध्यरेखा (उज्जयिनी)',
+    cat: 'sky',
+    focus: 'vasara',
+    keywords: 'madhyarekha ujjain avanti prime meridian zero longitude',
+    def: 'The classical Indian prime meridian passing through Ujjain (avantī, 23.18°N, 75.79°E), used as the reference longitude in sūrya-siddhāntaḥ and classical Indian astronomy.',
+  },
+
+  // --- Bodies, siddhāntaḥ & SPICE ---
+  {
+    term: 'khagolaḥ',
+    deva: 'खगोलः',
+    cat: 'siddhanta',
+    focus: 'overview',
+    keywords: 'khagola celestial sphere sky dome planetarium astronomy goladhyaya',
+    def: 'Literally "sky-sphere" (kha + golaḥ) — the classical Sanskrit term for the celestial sphere and mathematical spherical astronomy (as in the golādhyāyaḥ of classical siddhāntaḥ treatises).',
+  },
+  {
+    term: 'sūryaḥ, candraḥ & bhūmiḥ',
+    deva: 'सूर्यः • चन्द्रः • भूमिः',
+    cat: 'siddhanta',
+    focus: 'overview',
+    keywords: 'surya chandra bhumi sun moon earth geocentric',
+    def: 'The Sun (sūryaḥ), Moon (candraḥ), and Earth (bhūmiḥ). This planetarium adopts the geocentric perspective (Earth at center) so celestial longitudes, tithayaḥ, and lunar nodes match what an Earth observer sees.',
+  },
+  {
+    term: 'jyotiṣam & siddhāntaḥ',
+    deva: 'ज्योतिषम् • सिद्धान्तः',
+    cat: 'siddhanta',
+    keywords: 'jyotisha siddhanta vedanga astronomy mathematical treatise',
+    def: 'jyotiṣam ("science of celestial lights") is one of the six vedāṅgāni; siddhāntaḥ refers to its mathematical, computational astronomy branch (as opposed to predictive astrology).',
+  },
+  {
+    term: 'dṛk-gaṇitam (dṛk-sāmyam)',
+    deva: 'दृग्गणितम् (दृक्साम्यम्)',
+    cat: 'siddhanta',
+    keywords: 'drik ganita drigganita samya observational accuracy paramesvara bhaskara',
+    def: 'The classical principle (championed by Bhāskarācārya II and Parameśvara’s dṛggaṇitam) that astronomical computations must agree with direct observation of the sky — realized here via NASA JPL SPICE.',
+  },
+  {
+    term: 'sūrya-siddhāntaḥ',
+    deva: 'सूर्यसिद्धान्तः',
+    cat: 'siddhanta',
+    keywords: 'surya siddhanta classical treatise epicycle',
+    def: 'One of the earliest and most influential Sanskrit astronomical treatises, formalizing pañcāṅgam definitions, eclipse geometry, yogatārā coordinates, and spherical astronomy.',
+  },
+  {
+    term: 'SPICE / SPK (DE432s)',
+    deva: 'NASA JPL Ephemeris',
+    cat: 'siddhanta',
+    keywords: 'spice naif nasa jpl de432s bsp chebyshev kernel daf spkezr',
+    def: 'NASA NAIF’s Spacecraft, Planet, Instrument, C-matrix, Events system. This app parses the binary DAF/SPK Type 2 Chebyshev polynomials of kernels/de432s.bsp (1949–2050) directly in JavaScript.',
+  },
+  {
+    term: 'LT+S (Light-Time & Aberration)',
+    deva: 'प्रकाशकालः • अपसरणम्',
+    cat: 'siddhanta',
+    keywords: 'lt+s light time stellar aberration stelab apparent position',
+    def: 'SPICE aberration correction combining finite light travel time (LT — ~8.3 min from the Sun, ~1.3 s from the Moon) and stellar aberration (+S — ~20.5″ shift from Earth’s orbital velocity) to produce true apparent sky positions.',
+  },
+]);
+
+/**
+ * Normalize text for diacritic-insensitive & casual phonetic search
+ * (e.g. "surya", "suryah", "ayanamsha", "panchanga", "kranti", "drik").
+ */
+export function normalizeGlossaryQuery(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // strip IAST diacritics
+    .replace(/sh/g, 's')
+    .replace(/ch/g, 'c')
+    .replace(/ri/g, 'r')
+    .replace(/aa/g, 'a')
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/[ḥh]\b/g, '')          // allow matching "surya" <-> "suryah"
+    .replace(/[^a-z0-9\u0900-\u097f]+/g, ' ')
+    .trim();
+}
