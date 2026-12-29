@@ -20,7 +20,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { DEG2RAD, RASHIS, NAKSHATRAS, mod360 } from './jyotisha-engine.js';
 
-const R_EARTH = 0.72;
+const R_EARTH = 0.54;
 const R_MOON  = 2.85;
 const R_SUN   = 5.00;
 const R_RASHI_IN  = 5.92;
@@ -631,32 +631,26 @@ export class PlanetariumScene {
     // Observer pin + zenith ray (for Vasara / Sunrise visualization)
     this.observerPinGroup = new THREE.Group();
     const pinDot = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 16, 12),
+      new THREE.SphereGeometry(0.045, 16, 12),
       new THREE.MeshBasicMaterial({ color: 0x38f2c8 })
     );
     this.observerPinGroup.add(pinDot);
 
     const zenithGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0.45, 0),
+      new THREE.Vector3(0, 0.36, 0),
     ]);
     const zenithLine = new THREE.Line(zenithGeo, new THREE.LineBasicMaterial({ color: 0x38f2c8 }));
     this.observerPinGroup.add(zenithLine);
 
     // Small tangent local horizon disk at observer
-    const horGeo = new THREE.RingGeometry(0.08, 0.24, 32);
+    const horGeo = new THREE.RingGeometry(0.06, 0.19, 32);
     horGeo.rotateX(-Math.PI / 2);
     const horMesh = new THREE.Mesh(horGeo, new THREE.MeshBasicMaterial({
       color: 0x38f2c8, transparent: true, opacity: 0.32, side: THREE.DoubleSide,
     }));
     this.observerPinGroup.add(horMesh);
     this.earthSpinGroup.add(this.observerPinGroup);
-
-    this.earthLabel = createLabelSprite('भूमिः Bhūmiḥ', {
-      color: '#bfe0ff', bg: 'rgba(10,18,34,0.72)', border: 'rgba(90,170,255,0.38)', fontSize: 22, scale: 0.85,
-    });
-    this.earthLabel.position.set(0, -1.18, 0);
-    this.scene.add(this.earthLabel);
   }
 
   _initEclipticPlane() {
@@ -864,7 +858,7 @@ export class PlanetariumScene {
     this.sunGroup = new THREE.Group();
     this.scene.add(this.sunGroup);
 
-    const sunGeo = new THREE.SphereGeometry(0.36, 32, 24);
+    const sunGeo = new THREE.SphereGeometry(0.72, 36, 28);
     const sunMat = new THREE.MeshBasicMaterial({ color: 0xffd269 });
     this.sunMesh = new THREE.Mesh(sunGeo, sunMat);
     this.sunGroup.add(this.sunMesh);
@@ -876,14 +870,8 @@ export class PlanetariumScene {
       depthWrite: false,
     });
     const sunGlow = new THREE.Sprite(glowMat);
-    sunGlow.scale.set(2.1, 2.1, 1);
+    sunGlow.scale.set(2.9, 2.9, 1);
     this.sunGroup.add(sunGlow);
-
-    this.sunLabel = createLabelSprite('सूर्यः Sūryaḥ', {
-      color: '#ffe08a', bg: 'rgba(34, 22, 6, 0.78)', border: 'rgba(255, 200, 80, 0.5)', fontSize: 23, scale: 0.9,
-    });
-    this.sunLabel.position.set(0, 0.68, 0);
-    this.sunGroup.add(this.sunLabel);
 
     // Earth -> Sun ray
     this.sunRay = new THREE.Line(
@@ -896,7 +884,7 @@ export class PlanetariumScene {
     this.moonGroup = new THREE.Group();
     this.scene.add(this.moonGroup);
 
-    const moonGeo = new THREE.SphereGeometry(0.24, 32, 24);
+    const moonGeo = new THREE.SphereGeometry(0.22, 32, 24);
     const moonMat = new THREE.MeshStandardMaterial({
       map: createMoonTexture(),
       roughness: 0.92,
@@ -904,12 +892,6 @@ export class PlanetariumScene {
     });
     this.moonMesh = new THREE.Mesh(moonGeo, moonMat);
     this.moonGroup.add(this.moonMesh);
-
-    this.moonLabel = createLabelSprite('चन्द्रः Candraḥ', {
-      color: '#d4ecff', bg: 'rgba(10, 22, 42, 0.8)', border: 'rgba(130, 200, 255, 0.5)', fontSize: 23, scale: 0.9,
-    });
-    this.moonLabel.position.set(0, 0.52, 0);
-    this.moonGroup.add(this.moonLabel);
 
     // Earth -> Moon ray
     this.moonRay = new THREE.Line(
@@ -963,18 +945,59 @@ export class PlanetariumScene {
     );
     this.nodesGroup.add(this.nodalLine);
 
-    // Rahu marker (Ascending Node ☊ — torus + core)
-    this.rahuMarker = new THREE.Group();
-    const rahuRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.16, 0.032, 14, 32),
-      new THREE.MeshBasicMaterial({ color: 0xb975ff })
+    const makeNodeCrosshair = (armHex, coreHex, glowInner, glowMid, glowOuter) => {
+      const g = new THREE.Group();
+      const armMat = new THREE.MeshBasicMaterial({ color: armHex });
+      const armLen = 0.16;
+      const armThick = 0.026;
+      const gap = 0.065;
+      const offset = gap + armLen * 0.5;
+
+      // Four precision reticle arms in the ecliptic plane (X/Z)
+      const xBarGeo = new THREE.BoxGeometry(armLen, armThick, armThick);
+      const zBarGeo = new THREE.BoxGeometry(armThick, armThick, armLen);
+      const yBarGeo = new THREE.BoxGeometry(armThick * 0.85, 0.22, armThick * 0.85);
+
+      const xPos = new THREE.Mesh(xBarGeo, armMat);
+      xPos.position.x = offset;
+      const xNeg = new THREE.Mesh(xBarGeo, armMat);
+      xNeg.position.x = -offset;
+      const zPos = new THREE.Mesh(zBarGeo, armMat);
+      zPos.position.z = offset;
+      const zNeg = new THREE.Mesh(zBarGeo, armMat);
+      zNeg.position.z = -offset;
+      const yTick = new THREE.Mesh(yBarGeo, new THREE.MeshBasicMaterial({
+        color: armHex, transparent: true, opacity: 0.72,
+      }));
+      g.add(xPos, xNeg, zPos, zNeg, yTick);
+
+      // Exact crossing point core dot
+      g.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 16, 12),
+        new THREE.MeshBasicMaterial({ color: coreHex })
+      ));
+
+      // Soft additive glow sprite
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: createGlowTexture(glowInner, glowMid, glowOuter),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+      }));
+      glow.scale.set(0.72, 0.72, 1);
+      g.add(glow);
+
+      return g;
+    };
+
+    // Rahu marker (Ascending Node ☊ — glowing purple crosshair)
+    this.rahuMarker = makeNodeCrosshair(
+      0xc78cff,
+      0xf2e0ff,
+      'rgba(240, 212, 255, 0.95)',
+      'rgba(185, 117, 255, 0.45)',
+      'rgba(140, 70, 230, 0)'
     );
-    rahuRing.rotation.x = Math.PI / 2;
-    this.rahuMarker.add(rahuRing);
-    this.rahuMarker.add(new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xe2c2ff })
-    ));
     this.rahuLabel = createLabelSprite('राहुः Rāhuḥ ☊', {
       subtext: 'Ascending Node',
       color: '#ddb4ff',
@@ -988,18 +1011,14 @@ export class PlanetariumScene {
     this.rahuMarker.add(this.rahuLabel);
     this.nodesGroup.add(this.rahuMarker);
 
-    // Ketu marker (Descending Node ☋)
-    this.ketuMarker = new THREE.Group();
-    const ketuRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.16, 0.032, 14, 32),
-      new THREE.MeshBasicMaterial({ color: 0xff7b63 })
+    // Ketu marker (Descending Node ☋ — glowing coral crosshair)
+    this.ketuMarker = makeNodeCrosshair(
+      0xff8770,
+      0xffe0d8,
+      'rgba(255, 224, 212, 0.95)',
+      'rgba(255, 123, 99, 0.45)',
+      'rgba(230, 75, 50, 0)'
     );
-    ketuRing.rotation.x = Math.PI / 2;
-    this.ketuMarker.add(ketuRing);
-    this.ketuMarker.add(new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffc4b8 })
-    ));
     this.ketuLabel = createLabelSprite('केतुः Ketuḥ ☋', {
       subtext: 'Descending Node',
       color: '#ffab99',
@@ -1099,9 +1118,6 @@ export class PlanetariumScene {
     const isDeva = this.scriptMode === 'deva';
     const sc = this.labelScale;
 
-    updateLabelSprite(this.earthLabel, isDeva ? 'भूमिः' : 'bhūmiḥ', undefined, sc);
-    updateLabelSprite(this.sunLabel, isDeva ? 'सूर्यः' : 'sūryaḥ', undefined, sc);
-    updateLabelSprite(this.moonLabel, isDeva ? 'चन्द्रः' : 'candraḥ', undefined, sc);
     updateLabelSprite(this.rahuLabel, isDeva ? 'राहुः ☊' : 'rāhuḥ ☊', 'Ascending Node', sc);
     updateLabelSprite(this.ketuLabel, isDeva ? 'केतुः ☋' : 'ketuḥ ☋', 'Descending Node', sc);
     updateLabelSprite(this.yogaLabel, isDeva ? 'योगः (λ☉+λ☽)' : 'yogaḥ (λ☉+λ☽)', undefined, sc);
@@ -1134,9 +1150,6 @@ export class PlanetariumScene {
     const sc = Math.max(0.7, Math.min(1.65, Number(scale) || 1.0));
     this.labelScale = sc;
     [
-      this.earthLabel,
-      this.sunLabel,
-      this.moonLabel,
       this.rahuLabel,
       this.ketuLabel,
       this.yogaLabel,
@@ -1149,9 +1162,6 @@ export class PlanetariumScene {
 
   setLabelsVisible(visible) {
     this.showLabels = visible;
-    this.earthLabel.visible = visible;
-    this.sunLabel.visible = visible;
-    this.moonLabel.visible = visible;
     this.rahuLabel.visible = visible;
     this.ketuLabel.visible = visible;
     this.vernalLabel.visible = visible;
@@ -1189,7 +1199,7 @@ export class PlanetariumScene {
       yoga:      { pos: [0.0, 15.6, 5.2],  target: [0, 0, 0] },
       nodes:     { pos: [5.4, 2.2, 7.6],   target: [0, 0, 0] },
       edge:      { pos: [0.0, 1.35, 9.5],  target: [0, 0, 0] },
-      vasara:    { pos: [1.8, 1.4, 3.0],   target: [0, 0, 0] },
+      vasara:    { pos: [1.5, 1.15, 2.5],  target: [0, 0, 0] },
     };
     const p = presets[preset] || presets.overview;
     this.cameraPosGoal = new THREE.Vector3(...p.pos);
