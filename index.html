@@ -230,13 +230,14 @@
 
           <div class="section-intro">
             Tap any of the <strong>five limbs (pañcāṅgam)</strong> to highlight its live geometry in the 3D planetarium.
+            <div class="symbol-key"><code>☉</code> Sun &nbsp;•&nbsp; <code>☽</code> Moon &nbsp;•&nbsp; <code>λ</code> ecliptic longitude</div>
           </div>
 
           <!-- 1. Tithi -->
           <article class="p-card clickable" data-focus-card="tithi">
             <div class="p-card-top">
               <div>
-                <div class="p-label"><span data-deva="1. तिथिः" data-iast="1. tithiḥ">1. tithiḥ</span> <span class="p-formula">(λ☽ − λ☉) / 12°</span></div>
+                <div class="p-label"><span data-deva="1. तिथिः" data-iast="1. tithiḥ">1. tithiḥ</span> <span class="p-formula" title="Moon ecliptic longitude (λ☽) minus Sun ecliptic longitude (λ☉), divided by 12°">(λ☽ − λ☉) / 12°</span></div>
                 <div id="val-tithi-name" class="p-value">—</div>
                 <div id="val-tithi-sub" class="p-sub">—</div>
               </div>
@@ -281,7 +282,7 @@
           <article class="p-card clickable" data-focus-card="nakshatra">
             <div class="p-card-top">
               <div>
-                <div class="p-label"><span data-deva="3. नक्षत्रम्" data-iast="3. nakṣatram">3. nakṣatram</span> <span class="p-formula">λ☽(nir) / 13°20′</span></div>
+                <div class="p-label"><span data-deva="3. नक्षत्रम्" data-iast="3. nakṣatram">3. nakṣatram</span> <span class="p-formula" title="Moon sidereal ecliptic longitude (λ☽) divided by 13°20′ (360° / 27)">λ☽ / 13°20′</span></div>
                 <div id="val-nak-name" class="p-value">—</div>
                 <div id="val-nak-sub" class="p-sub">—</div>
               </div>
@@ -298,7 +299,7 @@
           <article class="p-card clickable" data-focus-card="yoga">
             <div class="p-card-top">
               <div>
-                <div class="p-label"><span data-deva="4. योगः" data-iast="4. yogaḥ">4. yogaḥ</span> <span class="p-formula">(λ☉ + λ☽) / 13°20′</span></div>
+                <div class="p-label"><span data-deva="4. योगः" data-iast="4. yogaḥ">4. yogaḥ</span> <span class="p-formula" title="Combined sidereal ecliptic longitudes of the Sun (λ☉) and Moon (λ☽), divided by 13°20′">(λ☉ + λ☽) / 13°20′</span></div>
                 <div id="val-yoga-name" class="p-value">—</div>
                 <div id="val-yoga-sub" class="p-sub">—</div>
               </div>
@@ -327,12 +328,12 @@
           <!-- Quick Sun & Moon Rashi / Ecliptic Summary -->
           <div class="mini-grid">
             <div class="mini-card">
-              <div class="mini-k"><span data-deva="सूर्यः" data-iast="sūryaḥ">sūryaḥ</span> (Sidereal)</div>
+              <div class="mini-k">☉ <span data-deva="सूर्यः" data-iast="sūryaḥ">sūryaḥ</span> (Sidereal)</div>
               <div id="val-sun-rashi" class="mini-v">—</div>
               <div id="val-sun-lon" class="mini-sub">—</div>
             </div>
             <div class="mini-card">
-              <div class="mini-k"><span data-deva="चन्द्रः" data-iast="candraḥ">candraḥ</span> (Sidereal)</div>
+              <div class="mini-k">☽ <span data-deva="चन्द्रः" data-iast="candraḥ">candraḥ</span> (Sidereal)</div>
               <div id="val-moon-rashi" class="mini-v">—</div>
               <div id="val-moon-lon" class="mini-sub">—</div>
             </div>
@@ -632,6 +633,9 @@
 
           <div class="guide-block">
             <h3>Mathematical Formulations</h3>
+            <p class="muted-small" style="margin-bottom:6px">
+              Symbols — <code>☉</code> Sun &nbsp;•&nbsp; <code>☽</code> Moon &nbsp;•&nbsp; <code>λ</code> ecliptic longitude &nbsp;•&nbsp; <code>☊</code> rāhuḥ &nbsp;•&nbsp; <code>☋</code> ketuḥ
+            </p>
             <div class="math-eq">
               <div><strong>ayanāṁśaḥ (Lahiri) —</strong> A(T) = 23°51′40.0″ + (p<sub>A</sub>(T) + Δψ) / 3600</div>
               <div><strong>Sidereal Longitude —</strong> λ<sub>nir</sub> = (λ<sub>say</sub> − A) mod 360°</div>
