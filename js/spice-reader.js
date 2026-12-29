@@ -1104,6 +1104,172 @@ export class SpicePCK {
   }
 }
 
+/**
+ * Priority-ordered pool of NAIF Binary Earth PCK kernels (e.g. latest high-precision
+ * 2000-2027 + lazy-loaded historical 1962-2026) with zero startup cost for unused spans.
+ * Implements the same interface as SpicePCK so pxform() and JyotishaEngine use it seamlessly.
+ */
+export class SpicePCKPool {
+  constructor() {
+    // Ordered highest-priority first (earlier entries override later ones)
+    this.entries = [];
+  }
+
+  /**
+   * Add an already-loaded SpicePCK instance (e.g. eager primary or user-dropped .bpc).
+   * If `front` is true, it takes top priority over existing entries.
+   */
+  addLoaded(pck, name, front = false) {
+    const cov = pck.getCoverage() || [-Infinity, Infinity];
+    const entry = {
+      name,
+      url: pck.url,
+      pck,
+      minEtHint: cov[0],
+      maxEtHint: cov[1],
+      fileSizeHint: pck.fileSize,
+      loadingPromise: null,
+    };
+    if (front) this.entries.unshift(entry);
+    else this.entries.push(entry);
+    return entry;
+  }
+
+  /**
+   * Register a lazy URL-backed SpicePCK that downloads 0 bytes until an uncovered epoch
+   * within [minEtHint, maxEtHint] is requested (or preloadFull() is triggered).
+   */
+  addLazyUrl(url, name, minEtHint, maxEtHint, fileSizeHint = 0) {
+    const entry = {
+      name,
+      url,
+      pck: null,
+      minEtHint,
+      maxEtHint,
+      fileSizeHint,
+      loadingPromise: null,
+    };
+    this.entries.push(entry);
+    return entry;
+  }
+
+  async _ensureInit(entry) {
+    if (entry.pck) return entry.pck;
+    if (!entry.loadingPromise) {
+      entry.loadingPromise = SpicePCK.fromUrl(entry.url).then((pck) => {
+        entry.pck = pck;
+        const cov = pck.getCoverage();
+        if (cov) {
+          entry.minEtHint = cov[0];
+          entry.maxEtHint = cov[1];
+        }
+        entry.fileSizeHint = pck.fileSize;
+        entry.loadingPromise = null;
+        return pck;
+      }).catch((err) => {
+        entry.loadingPromise = null;
+        throw err;
+      });
+    }
+    return entry.loadingPromise;
+  }
+
+  _entryCovers(entry, et) {
+    if (entry.pck) return entry.pck.covers(et);
+    return et >= entry.minEtHint && et <= entry.maxEtHint;
+  }
+
+  get bytesFetched() {
+    let sum = 0;
+    for (const e of this.entries) if (e.pck) sum += e.pck.bytesFetched;
+    return sum;
+  }
+
+  get fileSize() {
+    let sum = 0;
+    for (const e of this.entries) sum += e.pck ? e.pck.fileSize : e.fileSizeHint;
+    return sum;
+  }
+
+  get fullBuffer() {
+    return this.entries.length > 0 && this.entries.every((e) => e.pck && e.pck.fullBuffer);
+  }
+
+  getCoverage() {
+    if (!this.entries.length) return null;
+    const minEt = Math.min(...this.entries.map((e) => e.minEtHint));
+    const maxEt = Math.max(...this.entries.map((e) => e.maxEtHint));
+    return [minEt, maxEt];
+  }
+
+  covers(et) {
+    return this.entries.some((e) => this._entryCovers(e, et));
+  }
+
+  isCached(et) {
+    for (const e of this.entries) {
+      if (this._entryCovers(e, et)) {
+        return e.pck ? e.pck.isCached(et) : false;
+      }
+    }
+    return false;
+  }
+
+  async ensureWindow(etStart, etEnd) {
+    // Track remaining uncovered sub-intervals so higher-priority entries shadow lower ones
+    let remaining = [[etStart, etEnd]];
+    const tasks = [];
+
+    for (const e of this.entries) {
+      if (!remaining.length) break;
+      const nextRemaining = [];
+      const overlaps = [];
+
+      for (const [a, b] of remaining) {
+        const lo = Math.max(a, e.minEtHint);
+        const hi = Math.min(b, e.maxEtHint);
+        if (lo <= hi) {
+          overlaps.push([lo, hi]);
+          if (a < lo) nextRemaining.push([a, lo]);
+          if (hi < b) nextRemaining.push([hi, b]);
+        } else {
+          nextRemaining.push([a, b]);
+        }
+      }
+
+      if (overlaps.length) {
+        const fetchLo = Math.min(...overlaps.map((o) => o[0]));
+        const fetchHi = Math.max(...overlaps.map((o) => o[1]));
+        tasks.push(
+          this._ensureInit(e).then((pck) => pck.ensureWindow(fetchLo, fetchHi))
+        );
+      }
+      remaining = nextRemaining;
+    }
+
+    if (tasks.length) await Promise.all(tasks);
+  }
+
+  async preloadFull() {
+    await Promise.all(
+      this.entries.map(async (e) => {
+        const pck = await this._ensureInit(e);
+        await pck.preloadFull();
+      })
+    );
+  }
+
+  pxformJ2000ToITRF93(et) {
+    for (const e of this.entries) {
+      if (e.pck) {
+        const mat = e.pck.pxformJ2000ToITRF93(et);
+        if (mat) return mat;
+      }
+    }
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // SPICE Dynamic Frame Transformation Subsystem (IAU 1976/1980 & pxform)
 // ---------------------------------------------------------------------------

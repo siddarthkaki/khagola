@@ -27,7 +27,7 @@ This tool follows the **dṛk-gaṇitam** (*dṛk-pañcāṅgam*) tradition: pre
 Sun, Moon, and Earth state vectors (position and velocity in the `J2000` Equatorial frame), Ephemeris Time (`ET` / `TDB`), and high-precision Earth orientation (`J2000 ↔ ITRF93`) are evaluated directly in the browser from official **NASA SPICE** kernels via [`js/spice-reader.js`](js/spice-reader.js) using HTTP Byte-Range streaming (users may also drag-and-drop custom `.bsp` or `.bpc` files):
 
 - **Planetary Ephemeris (`.bsp`):** Apparent positions (light-time + stellar aberration) for Sun and Moon sky longitudes (*tithiḥ*, *nakṣatram*, *yogaḥ*, *karaṇam*, *rāśiḥ*, and local sunrise/sunset), and geometric states for instantaneous lunar orbital angular momentum (True *rāhuḥ* / *ketuḥ* and orbital plane sampling).
-- **Binary Earth Orientation PCK (`earth_latest_high_prec.bpc`, DAF/PCK Type 2):** Supplies measured IERS `J2000 → ITRF93` 3-1-3 Euler rotations $[W] _ 3 [\delta] _ 1 [\phi] _ 3 [\varepsilon _ {J2000}] _ 1$ (incorporating precession, nutation + IERS nutation corrections, measured `UT1 − UTC`, and polar motion to `< 3 μrad`) for local sunrise/sunset, solar/lunar altitude, Earth spin, and WGS-84 topocentric parallax across its high-precision coverage window (2000–2027), seamlessly falling back to the analytical IAU 1976/1980/1982 equations outside that span.
+- **Binary Earth Orientation PCK (`earth_latest_high_prec.bpc` + lazy `earth_620120_260806.bpc`, DAF/PCK Type 2):** Supplies measured IERS `J2000 → ITRF93` 3-1-3 Euler rotations $[W] _ 3 [\delta] _ 1 [\phi] _ 3 [\varepsilon _ {J2000}] _ 1$ (incorporating precession, nutation + IERS nutation corrections, measured `UT1 − UTC`, and polar motion to `< 3 μrad`) across **1962–2027** for local sunrise/sunset, solar/lunar altitude, Earth spin, and WGS-84 topocentric parallax (with 0 bytes fetched from the historical 1962–2026 kernel unless visiting pre-2000 dates), seamlessly falling back to the analytical IAU 1976/1980/1982 equations outside that span.
 
 ---
 
@@ -281,9 +281,9 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 | Sun Geometric Position (`J2000`) | $3.09 \times 10^{-8}\ \mathrm{km}$ ($\sim 31\ \mu\mathrm{m}$) | PASS |
 | Moon Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Sun Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
-| Binary Earth PCK (`J2000 → ITRF93`, 5 covered epochs) | $\max\lvert\Delta M\rvert \le 2.80 \times 10^{-15}$ (machine precision) | PASS |
+| Binary Earth PCK (`J2000 → ITRF93`, 6 covered epochs 1975–2026) | $\max\lvert\Delta M\rvert \le 2.80 \times 10^{-15}$ (machine precision) | PASS |
 | Mean Ecliptic of Date (`IAU 1976` precession + $\varepsilon _ 0$) | $\max\lvert\Delta M\rvert < 10^{-12}$ | PASS |
-| Ujjain Solar Altitude (`ITRF93`, 5 covered epochs) | $< 0.005''$ | PASS |
+| Ujjain Solar Altitude (`ITRF93`, 6 covered epochs 1975–2026) | $< 0.005''$ | PASS |
 | True Equator of Date (`IAU 1976/1980` precession + nutation) | $\le 0.030''$ | PASS |
 
 ### 7.2 Layer 2 — End-to-End *pañcāṅgam* & Sunrise vs. Published Drik Panchang & TimeAndDate

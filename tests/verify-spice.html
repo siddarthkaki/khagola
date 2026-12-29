@@ -52,7 +52,7 @@
   </table>
 
   <script type="module">
-    import { SpiceLSK, SpiceSPK, SpicePCK, pxform, mxv, getEarthOrientationParams } from '../js/spice-reader.js';
+    import { SpiceLSK, SpiceSPK, SpicePCK, SpicePCKPool, pxform, mxv, getEarthOrientationParams } from '../js/spice-reader.js';
     import {
       JyotishaEngine,
       OBSERVER_PRESETS,
@@ -71,12 +71,21 @@
     }
 
     async function run() {
-      const [refs, lsk, spk, pck] = await Promise.all([
+      const [refs, lsk, spk, latestPck] = await Promise.all([
         fetch('./cspice_reference.json').then((r) => r.json()),
         SpiceLSK.fromUrl('../kernels/latest_leapseconds.tls'),
         SpiceSPK.fromUrl('../kernels/de432s.bsp'),
         SpicePCK.fromUrl('../kernels/earth_latest_high_prec.bpc'),
       ]);
+      const pck = new SpicePCKPool();
+      pck.addLoaded(latestPck, 'earth_latest_high_prec.bpc');
+      pck.addLazyUrl(
+        '../kernels/earth_620120_260806.bpc',
+        'earth_620120_260806.bpc',
+        -1197547158.816,
+        839419269.183,
+        12274688
+      );
 
       const engine = new JyotishaEngine(spk, lsk, pck);
       const tbody = document.getElementById('tbody');

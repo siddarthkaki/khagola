@@ -8,7 +8,7 @@
  *   - Desktop & Mobile responsive controls, timeline playback, and guided presets
  */
 
-import { SpiceLSK, SpiceSPK, SpicePCK, SEC_PER_DAY } from './spice-reader.js';
+import { SpiceLSK, SpiceSPK, SpicePCK, SpicePCKPool, SEC_PER_DAY } from './spice-reader.js';
 import {
   JyotishaEngine,
   AYANAMSA_SYSTEMS,
@@ -64,7 +64,7 @@ const state = {
   lsk: null,
   pck: null,
   kernelName: 'de432s.bsp',
-  pckKernelName: 'earth_latest_high_prec.bpc',
+  pckKernelName: 'earth_latest_high_prec.bpc (+ 1962–2026)',
   engine: null,
   scene: null,
   et: 0,
@@ -165,7 +165,7 @@ async function init() {
     state.lsk = await SpiceLSK.fromUrl('kernels/latest_leapseconds.tls');
 
     progressEl.style.width = '55%';
-    const [spk, pck] = await Promise.all([
+    const [spk, latestPck] = await Promise.all([
       SpiceSPK.fromUrl('kernels/de432s.bsp'),
       SpicePCK.fromUrl('kernels/earth_latest_high_prec.bpc').catch((err) => {
         console.warn('[Jyotisha PCK optional fallback]', err);
@@ -173,7 +173,21 @@ async function init() {
       }),
     ]);
     state.spk = spk;
-    state.pck = pck;
+    if (latestPck) {
+      const pool = new SpicePCKPool();
+      pool.addLoaded(latestPck, 'earth_latest_high_prec.bpc');
+      // Lazy-loaded historical Earth PCK (0 bytes fetched unless visiting 1962–1999)
+      pool.addLazyUrl(
+        'kernels/earth_620120_260806.bpc',
+        'earth_620120_260806.bpc',
+        -1197547158.816,
+        839419269.183,
+        12274688
+      );
+      state.pck = pool;
+    } else {
+      state.pck = null;
+    }
     [state.minEt, state.maxEt] = state.spk.getCoverage();
 
     // Start at current time clamped inside DE432s coverage (1950–2050)
@@ -1217,7 +1231,12 @@ function bindEvents() {
       refreshFrame(true, true);
     } else if (lower.endsWith('.bpc')) {
       const buf = await file.arrayBuffer();
-      state.pck = SpicePCK.fromArrayBuffer(buf);
+      const customPck = SpicePCK.fromArrayBuffer(buf);
+      if (state.pck instanceof SpicePCKPool) {
+        state.pck.addLoaded(customPck, file.name, true);
+      } else {
+        state.pck = customPck;
+      }
       state.pckKernelName = file.name;
       state.engine = new JyotishaEngine(state.spk, state.lsk, state.pck);
       updateSpiceBadge();

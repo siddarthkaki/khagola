@@ -85,6 +85,8 @@ static void dump_epoch(const char *utc, int has_pck, int is_last) {
 int main(void) {
     furnsh_c("kernels/de432s.bsp");
     furnsh_c("kernels/latest_leapseconds.tls");
+    /* Load historical 1962-2026 PCK first so latest 2000-2027 high-prec overrides on overlap */
+    furnsh_c("kernels/earth_620120_260806.bpc");
     furnsh_c("kernels/earth_latest_high_prec.bpc");
     furnsh_c("tests/dynamic_frames.tf");
 
@@ -97,7 +99,7 @@ int main(void) {
         "2026-03-20T14:46:00",
         "2027-08-02T10:06:40"
     };
-    int has_pck[] = { 0, 1, 1, 1, 1, 1, 0 };
+    int has_pck[] = { 1, 1, 1, 1, 1, 1, 0 };
     int n = (int)(sizeof(epochs) / sizeof(epochs[0]));
     printf("[\n");
     for (int i = 0; i < n; i++) {
