@@ -18,7 +18,10 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { DEG2RAD, RASHIS, NAKSHATRAS, mod360 } from './jyotisha-engine.js';
+import {
+  DEG2RAD, RASHIS, NAKSHATRAS, mod360,
+  computeYogataraEcliptic, projectEclipticToRim,
+} from './jyotisha-engine.js';
 
 const R_EARTH = 0.54;
 const R_MOON  = 2.85;
@@ -27,6 +30,7 @@ const R_RASHI_IN  = 5.92;
 const R_RASHI_OUT = 6.62;
 const R_NAK_IN    = 6.96;
 const R_NAK_OUT   = 7.82;
+const R_YOGATARA  = R_NAK_OUT; // Cylindrical anchor radius: every drop-line lands right on the outer nakṣatram rim
 
 /**
  * Convert True Ecliptic of Date vector [x, y, z] -> Three.js Vector3 (x, z, -y).
@@ -470,6 +474,8 @@ export class PlanetariumScene {
     this.cameraTargetGoal = null;
     this.cameraPosGoal = null;
     this.lastOrbitSampleEt = null;
+    this.lastYogataraEt = null;
+    this.activeYogataraIdx = -1;
 
     this._initRenderer();
     this._initScene();
@@ -478,6 +484,7 @@ export class PlanetariumScene {
     this._initEarth();
     this._initEclipticPlane();
     this._initZodiacRings();
+    this._initYogataras();
     this._initSunAndMoon();
     this._initNodes();
     this._initConceptOverlays();
@@ -837,20 +844,97 @@ export class PlanetariumScene {
     this.siderealZeroLabel.position.set(R_NAK_OUT + 0.92, -0.45, 0);
     this.siderealGroup.add(this.siderealZeroLabel);
 
-    // Chitra / Spica star marker at exactly 180° Sidereal (anchor of Lahiri Chitrapaksha!)
-    const spicaStar = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0x8cd2ff })
-    );
-    spicaStar.position.set(-(R_NAK_OUT + 0.12), 0.05, 0);
-    this.siderealGroup.add(spicaStar);
-
     // Ayanamsa arc wedge (between 0° Sayana and ayanamsaDeg)
     this.ayanamsaArcMesh = new THREE.Mesh(
       new THREE.BufferGeometry(),
       new THREE.MeshBasicMaterial({ color: 0x45e09b, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
     );
     this.scene.add(this.ayanamsaArcMesh);
+  }
+
+  _initYogataras() {
+    // 27 real yogatārā junction stars placed in true 3D sky directions (J2000 -> True Ecliptic of Date)
+    this.yogataraGroup = new THREE.Group();
+    this.scene.add(this.yogataraGroup);
+
+    const spectralPalette = {
+      O: { hex: 0x99c6ff, inner: 'rgba(225,240,255,1)', mid: 'rgba(130,190,255,0.58)', outer: 'rgba(90,150,255,0)' },
+      B: { hex: 0xb2d8ff, inner: 'rgba(235,245,255,1)', mid: 'rgba(145,205,255,0.55)', outer: 'rgba(100,165,255,0)' },
+      A: { hex: 0xeef5ff, inner: 'rgba(255,255,255,1)', mid: 'rgba(205,228,255,0.52)', outer: 'rgba(160,200,255,0)' },
+      F: { hex: 0xfff7e2, inner: 'rgba(255,252,240,1)', mid: 'rgba(255,235,190,0.52)', outer: 'rgba(255,215,150,0)' },
+      G: { hex: 0xffe8ad, inner: 'rgba(255,248,220,1)', mid: 'rgba(255,218,135,0.52)', outer: 'rgba(255,195,90,0)' },
+      K: { hex: 0xffcf88, inner: 'rgba(255,240,205,1)', mid: 'rgba(255,190,105,0.55)', outer: 'rgba(255,155,60,0)' },
+      M: { hex: 0xffa470, inner: 'rgba(255,230,205,1)', mid: 'rgba(255,145,85,0.58)',  outer: 'rgba(235,95,45,0)' },
+    };
+
+    const glowTextures = {};
+    Object.entries(spectralPalette).forEach(([k, p]) => {
+      glowTextures[k] = createGlowTexture(p.inner, p.mid, p.outer);
+    });
+
+    this.yogataraItems = NAKSHATRAS.map((n) => {
+      const pal = spectralPalette[n.sp] || spectralPalette.A;
+      // Compact magnitude-scaled size: mag -0.05..5.24 -> delicate pinpoints without clutter
+      const magNorm = Math.max(0, Math.min(1, (4.8 - n.mag) / 4.8));
+      const coreR = 0.034 + magNorm * 0.036;
+      const baseGlowScale = 0.22 + magNorm * 0.30;
+
+      const starMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(coreR, 12, 8),
+        new THREE.MeshBasicMaterial({ color: pal.hex })
+      );
+      this.yogataraGroup.add(starMesh);
+
+      const glowMat = new THREE.SpriteMaterial({
+        map: glowTextures[n.sp] || glowTextures.A,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.58 + magNorm * 0.28,
+        depthWrite: false,
+      });
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.scale.set(baseGlowScale, baseGlowScale, 1);
+      this.yogataraGroup.add(glowSprite);
+
+      // Vertical ecliptic latitude drop-line & footprint dot
+      const dropMat = new THREE.LineBasicMaterial({
+        color: pal.hex,
+        transparent: true,
+        opacity: 0.12,
+      });
+      const dropLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        dropMat
+      );
+      this.yogataraGroup.add(dropLine);
+
+      const footMat = new THREE.MeshBasicMaterial({ color: pal.hex, transparent: true, opacity: 0.30 });
+      const footDot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), footMat);
+      this.yogataraGroup.add(footDot);
+
+      return {
+        nak: n,
+        pal,
+        baseGlowScale,
+        starMesh,
+        glowSprite,
+        dropLine,
+        dropMat,
+        footDot,
+        footMat,
+        pos: new THREE.Vector3(),
+      };
+    });
+
+    // Crisp floating label highlighting ONLY the active nakṣatram's yogatārā star
+    this.activeYogataraLabel = createLabelSprite('★ α Vir (Spica)', {
+      color: '#bfe8ff',
+      bg: 'rgba(10, 20, 40, 0.84)',
+      border: 'rgba(98, 212, 255, 0.55)',
+      fontSize: 17,
+      scale: 0.76,
+    });
+    this.yogataraGroup.add(this.activeYogataraLabel);
   }
 
   _initSunAndMoon() {
@@ -1155,6 +1239,7 @@ export class PlanetariumScene {
       this.yogaLabel,
       this.vernalLabel,
       this.siderealZeroLabel,
+      this.activeYogataraLabel,
     ].forEach((s) => s && applyLabelSpriteScale(s, sc));
     this.rashiLabels.forEach((l) => applyFlatRingScale(l, sc));
     this.nakLabels.forEach((l) => applyFlatRingScale(l, sc));
@@ -1166,6 +1251,7 @@ export class PlanetariumScene {
     this.ketuLabel.visible = visible;
     this.vernalLabel.visible = visible;
     this.siderealZeroLabel.visible = visible;
+    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible;
     this.rashiLabels.forEach((l) => { l.visible = visible; });
     this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras; });
   }
@@ -1309,6 +1395,44 @@ export class PlanetariumScene {
         m.material.opacity = emphasizeRings ? 0.22 : 0.13;
       }
     });
+
+    // 6b. 27 Real Yogatārā Junction Stars (Hipparcos ICRS + proper motion -> True Ecliptic of Date, independent of Ayanamsa!)
+    if (this.yogataraItems && snap.eop) {
+      if (this.lastYogataraEt === null || Math.abs(snap.et - this.lastYogataraEt) > 86400 * 10) {
+        this.yogataraItems.forEach((item) => {
+          const f = computeYogataraEcliptic(item.nak, snap.et, snap.eop);
+          const [x, y, z] = projectEclipticToRim(f.ecl, R_YOGATARA);
+          const p = new THREE.Vector3(x, y, z);
+          item.pos.copy(p);
+          item.starMesh.position.copy(p);
+          item.glowSprite.position.copy(p);
+          const pEcl = new THREE.Vector3(x, 0.016, z);
+          item.dropLine.geometry.setFromPoints([p, pEcl]);
+          item.footDot.position.copy(pEcl);
+        });
+        this.lastYogataraEt = snap.et;
+      }
+
+      this.yogataraItems.forEach((item, idx) => {
+        const isActive = idx === activeMoonNak;
+        const gScale = item.baseGlowScale * (isActive ? 1.45 : 1.0);
+        item.glowSprite.scale.set(gScale, gScale, 1);
+        item.dropMat.color.setHex(isActive ? 0x52e5ff : item.pal.hex);
+        item.dropMat.opacity = isActive ? 0.52 : (emphasizeRings ? 0.22 : 0.12);
+        item.footMat.color.setHex(isActive ? 0x52e5ff : item.pal.hex);
+        item.footMat.opacity = isActive ? 0.78 : (emphasizeRings ? 0.42 : 0.30);
+      });
+
+      const activeItem = this.yogataraItems[activeMoonNak];
+      if (activeItem && this.activeYogataraLabel) {
+        if (this.activeYogataraIdx !== activeMoonNak) {
+          updateLabelSprite(this.activeYogataraLabel, `★ ${activeItem.nak.starShort}`, undefined, this.labelScale);
+          this.activeYogataraIdx = activeMoonNak;
+        }
+        this.activeYogataraLabel.position.copy(activeItem.pos).add(new THREE.Vector3(0, 0.34, 0));
+        this.activeYogataraLabel.visible = this.showLabels;
+      }
+    }
 
     // 7. Projection rays: Moon -> Outer Cyan Nakshatra Ring, Sun -> Inner Gold Rashi Ring
     const moonOuter = lonToThree(snap.moon.lonDeg, R_NAK_OUT, 0.02);

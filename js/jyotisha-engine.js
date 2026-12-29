@@ -62,34 +62,38 @@ export const RASHIS = Object.freeze([
   { index: 11, name: 'mīnaḥ',      ascii: 'Meena',      deva: 'मीनः',     en: 'Pisces',      lord: 'guruḥ (Jupiter)',   lordDeva: 'गुरुः (Jupiter)',  color: '#e66c7a' },
 ]);
 
+// 27 nakṣatrāṇi with traditional yogatārāḥ junction stars.
+// Astrometry (ICRS propagated from J1991.25 to J2000.0, plus proper motions pmRaMas = μα·cosδ,
+// pmDecMas = μδ in mas/yr) from the Hipparcos New Reduction (VizieR I/311/hip2, van Leeuwen 2007);
+// Johnson Vmag and spectral class from the ESA Hipparcos Main Catalogue (VizieR I/239/hip_main, 1997).
 export const NAKSHATRAS = Object.freeze([
-  { index: 0,  name: 'aśvinī',           ascii: 'Ashwini',           deva: 'अश्विनी',       star: 'β Arietis (Sheratan)',         deity: 'aśvinīkumārau', deityDeva: 'अश्विनीकुमारौ' },
-  { index: 1,  name: 'bharaṇī',          ascii: 'Bharani',           deva: 'भरणी',          star: '41 Arietis',                   deity: 'yamaḥ',         deityDeva: 'यमः' },
-  { index: 2,  name: 'kṛttikā',          ascii: 'Krittika',          deva: 'कृत्तिका',      star: 'η Tauri (Alcyone / Pleiades)', deity: 'agniḥ',         deityDeva: 'अग्निः' },
-  { index: 3,  name: 'rohiṇī',           ascii: 'Rohini',            deva: 'रोहिणी',        star: 'α Tauri (Aldebaran)',          deity: 'prajāpatiḥ',    deityDeva: 'प्रजापतिः' },
-  { index: 4,  name: 'mṛgaśīrṣam',       ascii: 'Mrigashirsha',      deva: 'मृगशीर्षम्',    star: 'λ Orionis (Meissa)',           deity: 'somaḥ',         deityDeva: 'सोमः' },
-  { index: 5,  name: 'ārdrā',            ascii: 'Ardra',             deva: 'आर्द्रा',       star: 'α Orionis (Betelgeuse)',       deity: 'rudraḥ',        deityDeva: 'रुद्रः' },
-  { index: 6,  name: 'punarvasuḥ',       ascii: 'Punarvasu',         deva: 'पुनर्वसुः',     star: 'β Geminorum (Pollux)',         deity: 'aditiḥ',        deityDeva: 'अदितिः' },
-  { index: 7,  name: 'puṣyaḥ',           ascii: 'Pushya',            deva: 'पुष्यः',        star: 'δ Cancri (Asellus Australis)', deity: 'bṛhaspatiḥ',    deityDeva: 'बृहस्पतिः' },
-  { index: 8,  name: 'āśleṣā',           ascii: 'Ashlesha',          deva: 'आश्लेषा',       star: 'ε Hydrae',                     deity: 'sarpāḥ',        deityDeva: 'सर्पाः' },
-  { index: 9,  name: 'maghā',            ascii: 'Magha',             deva: 'मघा',           star: 'α Leonis (Regulus)',           deity: 'pitaraḥ',       deityDeva: 'पितरः' },
-  { index: 10, name: 'pūrvaphālgunī',    ascii: 'Purva Phalguni',    deva: 'पूर्वफाल्गुनी', star: 'δ Leonis (Zosma)',             deity: 'bhagaḥ',        deityDeva: 'भगः' },
-  { index: 11, name: 'uttaraphālgunī',   ascii: 'Uttara Phalguni',   deva: 'उत्तरफाल्गुनी', star: 'β Leonis (Denebola)',          deity: 'aryamā',        deityDeva: 'अर्यमा' },
-  { index: 12, name: 'hastaḥ',           ascii: 'Hasta',             deva: 'हस्तः',         star: 'δ Corvi (Algorab)',            deity: 'savitā',        deityDeva: 'सविता' },
-  { index: 13, name: 'citrā',            ascii: 'Chitra',            deva: 'चित्रा',        star: 'α Virginis (Spica, 180°)',     deity: 'tvaṣṭā',        deityDeva: 'त्वष्टा' },
-  { index: 14, name: 'svātī',            ascii: 'Swati',             deva: 'स्वाती',        star: 'α Boötis (Arcturus)',          deity: 'vāyuḥ',         deityDeva: 'वायुः' },
-  { index: 15, name: 'viśākhā',          ascii: 'Vishakha',          deva: 'विशाखा',        star: 'α Librae (Zubenelgenubi)',     deity: 'indrāgnī',      deityDeva: 'इन्द्राग्नी' },
-  { index: 16, name: 'anurādhā',         ascii: 'Anuradha',          deva: 'अनुराधा',       star: 'δ Scorpii (Dschubba)',         deity: 'mitraḥ',        deityDeva: 'मित्रः' },
-  { index: 17, name: 'jyeṣṭhā',          ascii: 'Jyeshtha',          deva: 'ज्येष्ठा',      star: 'α Scorpii (Antares)',          deity: 'indraḥ',        deityDeva: 'इन्द्रः' },
-  { index: 18, name: 'mūlam',            ascii: 'Mula',              deva: 'मूलम्',         star: 'λ Scorpii (Shaula)',           deity: 'nirṛtiḥ',       deityDeva: 'निरृतिः' },
-  { index: 19, name: 'pūrvāṣāḍhā',       ascii: 'Purva Ashadha',     deva: 'पूर्वाषाढा',    star: 'δ Sagittarii (Kaus Media)',    deity: 'āpaḥ',          deityDeva: 'आपः' },
-  { index: 20, name: 'uttarāṣāḍhā',      ascii: 'Uttara Ashadha',    deva: 'उत्तराषाढा',    star: 'σ Sagittarii (Nunki)',         deity: 'viśvedevāḥ',    deityDeva: 'विश्वेदेवाः' },
-  { index: 21, name: 'śravaṇaḥ',         ascii: 'Shravana',          deva: 'श्रवणः',        star: 'α Aquilae (Altair)',           deity: 'viṣṇuḥ',        deityDeva: 'विष्णुः' },
-  { index: 22, name: 'dhaniṣṭhā',        ascii: 'Dhanishtha',        deva: 'धनिष्ठा',       star: 'β Delphini (Rotanev)',         deity: 'aṣṭavasavaḥ',   deityDeva: 'अष्टवसवः' },
-  { index: 23, name: 'śatabhiṣak',       ascii: 'Shatabhisha',       deva: 'शतभिषक्',       star: 'λ Aquarii',                    deity: 'varuṇaḥ',       deityDeva: 'वरुणः' },
-  { index: 24, name: 'pūrvabhādrapadā',  ascii: 'Purva Bhadrapada',  deva: 'पूर्वभाद्रपदा', star: 'α Pegasi (Markab)',            deity: 'ajaikapāt',     deityDeva: 'अजैकपात्' },
-  { index: 25, name: 'uttarabhādrapadā', ascii: 'Uttara Bhadrapada', deva: 'उत्तरभाद्रपदा', star: 'γ Pegasi (Algenib)',           deity: 'ahirbudhnyaḥ',  deityDeva: 'अहिर्बुध्न्यः' },
-  { index: 26, name: 'revatī',           ascii: 'Revati',            deva: 'रेवती',         star: 'ζ Piscium',                    deity: 'pūṣā',          deityDeva: 'पूषा' },
+  { index: 0,  name: 'aśvinī',           ascii: 'Ashwini',           deva: 'अश्विनी',       star: 'β Arietis (Sheratan)',         starShort: 'β Ari (Sheratan)',    hip: 8903,   raDeg: 28.660046,  decDeg: 20.808031,  pmRaMas: 98.74,    pmDecMas: -110.41, mag: 2.64,  sp: 'A', deity: 'aśvinīkumārau', deityDeva: 'अश्विनीकुमारौ' },
+  { index: 1,  name: 'bharaṇī',          ascii: 'Bharani',           deva: 'भरणी',          star: '41 Arietis',                   starShort: '41 Ari',              hip: 13209,  raDeg: 42.495972,  decDeg: 27.260507,  pmRaMas: 66.81,    pmDecMas: -116.52, mag: 3.61,  sp: 'B', deity: 'yamaḥ',         deityDeva: 'यमः' },
+  { index: 2,  name: 'kṛttikā',          ascii: 'Krittika',          deva: 'कृत्तिका',      star: 'η Tauri (Alcyone / Pleiades)', starShort: 'η Tau (Alcyone)',     hip: 17702,  raDeg: 56.871152,  decDeg: 24.105136,  pmRaMas: 19.34,    pmDecMas: -43.67,  mag: 2.85,  sp: 'B', deity: 'agniḥ',         deityDeva: 'अग्निः' },
+  { index: 3,  name: 'rohiṇī',           ascii: 'Rohini',            deva: 'रोहिणी',        star: 'α Tauri (Aldebaran)',          starShort: 'α Tau (Aldebaran)',   hip: 21421,  raDeg: 68.980163,  decDeg: 16.509302,  pmRaMas: 63.45,    pmDecMas: -188.94, mag: 0.87,  sp: 'K', deity: 'prajāpatiḥ',    deityDeva: 'प्रजापतिः' },
+  { index: 4,  name: 'mṛgaśīrṣam',       ascii: 'Mrigashirsha',      deva: 'मृगशीर्षम्',    star: 'λ Orionis (Meissa)',           starShort: 'λ Ori (Meissa)',      hip: 26207,  raDeg: 83.784490,  decDeg: 9.934156,   pmRaMas: -0.34,    pmDecMas: -2.94,   mag: 3.39,  sp: 'O', deity: 'somaḥ',         deityDeva: 'सोमः' },
+  { index: 5,  name: 'ārdrā',            ascii: 'Ardra',             deva: 'आर्द्रा',       star: 'α Orionis (Betelgeuse)',       starShort: 'α Ori (Betelgeuse)',  hip: 27989,  raDeg: 88.792939,  decDeg: 7.407064,   pmRaMas: 27.54,    pmDecMas: 11.30,   mag: 0.45,  sp: 'M', deity: 'rudraḥ',        deityDeva: 'रुद्रः' },
+  { index: 6,  name: 'punarvasuḥ',       ascii: 'Punarvasu',         deva: 'पुनर्वसुः',     star: 'β Geminorum (Pollux)',         starShort: 'β Gem (Pollux)',      hip: 37826,  raDeg: 116.328958, decDeg: 28.026199,  pmRaMas: -626.55,  pmDecMas: -45.80,  mag: 1.16,  sp: 'K', deity: 'aditiḥ',        deityDeva: 'अदितिः' },
+  { index: 7,  name: 'puṣyaḥ',           ascii: 'Pushya',            deva: 'पुष्यः',        star: 'δ Cancri (Asellus Australis)', starShort: 'δ Cnc (Asellus)',     hip: 42911,  raDeg: 131.171247, decDeg: 18.154306,  pmRaMas: -17.67,   pmDecMas: -229.26, mag: 3.94,  sp: 'K', deity: 'bṛhaspatiḥ',    deityDeva: 'बृहस्पतिः' },
+  { index: 8,  name: 'āśleṣā',           ascii: 'Ashlesha',          deva: 'आश्लेषा',       star: 'ε Hydrae',                     starShort: 'ε Hya',               hip: 43109,  raDeg: 131.693801, decDeg: 6.418802,   pmRaMas: -228.11,  pmDecMas: -43.82,  mag: 3.38,  sp: 'G', deity: 'sarpāḥ',        deityDeva: 'सर्पाः' },
+  { index: 9,  name: 'maghā',            ascii: 'Magha',             deva: 'मघा',           star: 'α Leonis (Regulus)',           starShort: 'α Leo (Regulus)',     hip: 49669,  raDeg: 152.092962, decDeg: 11.967209,  pmRaMas: -248.73,  pmDecMas: 5.59,    mag: 1.36,  sp: 'B', deity: 'pitaraḥ',       deityDeva: 'पितरः' },
+  { index: 10, name: 'pūrvaphālgunī',    ascii: 'Purva Phalguni',    deva: 'पूर्वफाल्गुनी', star: 'δ Leonis (Zosma)',             starShort: 'δ Leo (Zosma)',       hip: 54872,  raDeg: 168.527089, decDeg: 20.523718,  pmRaMas: 143.42,   pmDecMas: -129.88, mag: 2.56,  sp: 'A', deity: 'bhagaḥ',        deityDeva: 'भगः' },
+  { index: 11, name: 'uttaraphālgunī',   ascii: 'Uttara Phalguni',   deva: 'उत्तरफाल्गुनी', star: 'β Leonis (Denebola)',          starShort: 'β Leo (Denebola)',    hip: 57632,  raDeg: 177.264910, decDeg: 14.572058,  pmRaMas: -497.68,  pmDecMas: -114.67, mag: 2.14,  sp: 'A', deity: 'aryamā',        deityDeva: 'अर्यमा' },
+  { index: 12, name: 'hastaḥ',           ascii: 'Hasta',             deva: 'हस्तः',         star: 'δ Corvi (Algorab)',            starShort: 'δ Crv (Algorab)',     hip: 60965,  raDeg: 187.466063, decDeg: -16.515431, pmRaMas: -210.49,  pmDecMas: -138.74, mag: 2.94,  sp: 'B', deity: 'savitā',        deityDeva: 'सविता' },
+  { index: 13, name: 'citrā',            ascii: 'Chitra',            deva: 'चित्रा',        star: 'α Virginis (Spica, 180°)',     starShort: 'α Vir (Spica)',       hip: 65474,  raDeg: 201.298247, decDeg: -11.161319, pmRaMas: -42.35,   pmDecMas: -30.67,  mag: 0.98,  sp: 'B', deity: 'tvaṣṭā',        deityDeva: 'त्वष्टा' },
+  { index: 14, name: 'svātī',            ascii: 'Swati',             deva: 'स्वाती',        star: 'α Boötis (Arcturus)',          starShort: 'α Boo (Arcturus)',    hip: 69673,  raDeg: 213.915300, decDeg: 19.182409,  pmRaMas: -1093.39, pmDecMas: -2000.06,mag: -0.05, sp: 'K', deity: 'vāyuḥ',         deityDeva: 'वायुः' },
+  { index: 15, name: 'viśākhā',          ascii: 'Vishakha',          deva: 'विशाखा',        star: 'α Librae (Zubenelgenubi)',     starShort: 'α Lib',               hip: 72622,  raDeg: 222.719638, decDeg: -16.041777, pmRaMas: -105.68,  pmDecMas: -68.40,  mag: 2.75,  sp: 'A', deity: 'indrāgnī',      deityDeva: 'इन्द्राग्नी' },
+  { index: 16, name: 'anurādhā',         ascii: 'Anuradha',          deva: 'अनुराधा',       star: 'δ Scorpii (Dschubba)',         starShort: 'δ Sco (Dschubba)',    hip: 78401,  raDeg: 240.083355, decDeg: -22.621706, pmRaMas: -10.21,   pmDecMas: -35.41,  mag: 2.29,  sp: 'B', deity: 'mitraḥ',        deityDeva: 'मित्रः' },
+  { index: 17, name: 'jyeṣṭhā',          ascii: 'Jyeshtha',          deva: 'ज्येष्ठा',      star: 'α Scorpii (Antares)',          starShort: 'α Sco (Antares)',     hip: 80763,  raDeg: 247.351915, decDeg: -26.432003, pmRaMas: -12.11,   pmDecMas: -23.30,  mag: 1.06,  sp: 'M', deity: 'indraḥ',        deityDeva: 'इन्द्रः' },
+  { index: 18, name: 'mūlam',            ascii: 'Mula',              deva: 'मूलम्',         star: 'λ Scorpii (Shaula)',           starShort: 'λ Sco (Shaula)',      hip: 85927,  raDeg: 263.402167, decDeg: -37.103824, pmRaMas: -8.53,    pmDecMas: -30.80,  mag: 1.62,  sp: 'B', deity: 'nirṛtiḥ',       deityDeva: 'निरृतिः' },
+  { index: 19, name: 'pūrvāṣāḍhā',       ascii: 'Purva Ashadha',     deva: 'पूर्वाषाढा',    star: 'δ Sagittarii (Kaus Media)',    starShort: 'δ Sgr (Kaus Media)',  hip: 89931,  raDeg: 275.248515, decDeg: -29.828102, pmRaMas: 32.54,    pmDecMas: -25.57,  mag: 2.72,  sp: 'K', deity: 'āpaḥ',          deityDeva: 'आपः' },
+  { index: 20, name: 'uttarāṣāḍhā',      ascii: 'Uttara Ashadha',    deva: 'उत्तराषाढा',    star: 'σ Sagittarii (Nunki)',         starShort: 'σ Sgr (Nunki)',       hip: 92855,  raDeg: 283.816360, decDeg: -26.296724, pmRaMas: 15.14,    pmDecMas: -53.43,  mag: 2.05,  sp: 'B', deity: 'viśvedevāḥ',    deityDeva: 'विश्वेदेवाः' },
+  { index: 21, name: 'śravaṇaḥ',         ascii: 'Shravana',          deva: 'श्रवणः',        star: 'α Aquilae (Altair)',           starShort: 'α Aql (Altair)',      hip: 97649,  raDeg: 297.695827, decDeg: 8.868321,   pmRaMas: 536.23,   pmDecMas: 385.29,  mag: 0.76,  sp: 'A', deity: 'viṣṇuḥ',        deityDeva: 'विष्णुः' },
+  { index: 22, name: 'dhaniṣṭhā',        ascii: 'Dhanishtha',        deva: 'धनिष्ठा',       star: 'β Delphini (Rotanev)',         starShort: 'β Del (Rotanev)',     hip: 101769, raDeg: 309.387255, decDeg: 14.595089,  pmRaMas: 118.09,   pmDecMas: -48.06,  mag: 3.64,  sp: 'F', deity: 'aṣṭavasavaḥ',   deityDeva: 'अष्टवसवः' },
+  { index: 23, name: 'śatabhiṣak',       ascii: 'Shatabhisha',       deva: 'शतभिषक्',       star: 'λ Aquarii',                    starShort: 'λ Aqr',               hip: 112961, raDeg: 343.153643, decDeg: -7.579598,  pmRaMas: 17.02,    pmDecMas: 33.03,   mag: 3.73,  sp: 'M', deity: 'varuṇaḥ',       deityDeva: 'वरुणः' },
+  { index: 24, name: 'pūrvabhādrapadā',  ascii: 'Purva Bhadrapada',  deva: 'पूर्वभाद्रपदा', star: 'α Pegasi (Markab)',            starShort: 'α Peg (Markab)',      hip: 113963, raDeg: 346.190223, decDeg: 15.205267,  pmRaMas: 60.40,    pmDecMas: -41.30,  mag: 2.49,  sp: 'B', deity: 'ajaikapāt',     deityDeva: 'अजैकपात्' },
+  { index: 25, name: 'uttarabhādrapadā', ascii: 'Uttara Bhadrapada', deva: 'उत्तरभाद्रपदा', star: 'γ Pegasi (Algenib)',           starShort: 'γ Peg (Algenib)',     hip: 1067,   raDeg: 3.308963,   decDeg: 15.183594,  pmRaMas: 1.98,     pmDecMas: -9.28,   mag: 2.83,  sp: 'B', deity: 'ahirbudhnyaḥ',  deityDeva: 'अहिर्बुध्न्यः' },
+  { index: 26, name: 'revatī',           ascii: 'Revati',            deva: 'रेवती',         star: 'ζ Piscium',                    starShort: 'ζ Psc',               hip: 5737,   raDeg: 18.432864,  decDeg: 7.575354,   pmRaMas: 145.00,   pmDecMas: -55.69,  mag: 5.21,  sp: 'A', deity: 'pūṣā',          deityDeva: 'पूषा' },
 ]);
 
 const TITHI_14 = [
@@ -474,6 +478,48 @@ export function j2000ToFrames(vec, eop) {
 }
 
 /**
+ * Propagate a yogatārā star from its Hipparcos J2000.0 ICRS catalog entry
+ * (raDeg, decDeg, pmRaMas = μα·cosδ, pmDecMas = μδ in mas/yr) to epoch ET,
+ * then rotate via IAU 1976/1980 precession & nutation into True Ecliptic of Date.
+ */
+export function computeYogataraEcliptic(nak, et, eop = null) {
+  const params = eop || getEarthOrientationParams(et);
+  const dtYears = et / (365.25 * 86400);
+  const decICRS = nak.decDeg + ((nak.pmDecMas || 0) * dtYears) / 3600000;
+  const raICRS = mod360(
+    nak.raDeg + ((nak.pmRaMas || 0) * dtYears) / (3600000 * Math.cos(nak.decDeg * DEG2RAD))
+  );
+  const ra = raICRS * DEG2RAD;
+  const dec = decICRS * DEG2RAD;
+  const uICRS = [
+    Math.cos(dec) * Math.cos(ra),
+    Math.cos(dec) * Math.sin(ra),
+    Math.sin(dec),
+  ];
+  const frames = j2000ToFrames(uICRS, params);
+  return {
+    raICRS,
+    decICRS,
+    uICRS,
+    ...frames,
+  };
+}
+
+/**
+ * Intersect a True Ecliptic of Date direction vector [ux, uy, uz] with a vertical
+ * cylinder of radius `rimRadius` in Three.js coordinates (x, y, z) = (ux, uz, -uy) * (rimRadius / h).
+ * Preserves the exact 3D geocentric direction ray while placing every vertical drop-line on `rimRadius`.
+ */
+export function projectEclipticToRim(uEcl, rimRadius) {
+  const horiz = Math.hypot(uEcl[0], uEcl[1]) || 1;
+  return [
+    (uEcl[0] / horiz) * rimRadius,
+    (uEcl[2] / horiz) * rimRadius,
+    -(uEcl[1] / horiz) * rimRadius,
+  ];
+}
+
+/**
  * Compute Ayanamsa in degrees at ET for the selected system.
  */
 export function getAyanamsaDeg(et, systemId = 'lahiri', eop = null) {
@@ -737,6 +783,7 @@ export class JyotishaEngine {
       moonParallaxLonDeg,
       topoSep3dDeg,
       moonAltDeg,
+      eop,
       obliquityDeg: eop.epsTrue * RAD2DEG,
       gastDeg: getGASTDeg(dateUtc, et, eop),
       localTime: solarDay.localTime,

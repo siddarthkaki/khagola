@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Yogatārāḥ (Hipparcos Junction Stars) Verification Suite</title>
+  <style>
+    body { font-family: ui-monospace, Menlo, monospace; background: #0b1020; color: #e8eefc; padding: 20px; }
+    h1 { color: #f6b94c; font-size: 1.15rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; font-size: 0.82rem; }
+    th, td { border: 1px solid #2b385a; padding: 6px 8px; text-align: left; }
+    th { background: #141e38; }
+    .pass { color: #45e09b; font-weight: bold; }
+    .fail { color: #ff6b7a; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Yogatārāḥ (27 Hipparcos Junction Stars) — Astrometry, Proper Motion &amp; 3D Projection Verification</h1>
+  <div id="status">Running…</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Category</th>
+        <th>Check</th>
+        <th>Expected / Reference</th>
+        <th>Computed</th>
+        <th>Δ / Status</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <pre id="raw" style="margin-top:16px;font-size:0.78rem;color:#9eb0d1;"></pre>
+
+  <script type="module">
+    import {
+      NAKSHATRAS,
+      DEG2RAD,
+      mod360,
+      shortestAngleDeg,
+      getEarthOrientationParams,
+      getAyanamsaDeg,
+      computeYogataraEcliptic,
+      projectEclipticToRim,
+    } from '../js/jyotisha-engine.js';
+
+    const SEC_PER_JULIAN_YEAR = 365.25 * 86400;
+    const R_NAK_OUT = 7.82;
+
+    function run() {
+      const rows = [];
+      const add = (category, check, expected, computed, deltaStr, ok) => {
+        rows.push({ category, check, expected, computed, deltaStr, ok });
+      };
+
+      // -----------------------------------------------------------------------
+      // 1. Catalog Integrity & Completeness (27 Hipparcos entries)
+      // -----------------------------------------------------------------------
+      const validSp = new Set(['O', 'B', 'A', 'F', 'G', 'K', 'M']);
+      const hips = new Set(NAKSHATRAS.map((n) => n.hip));
+      const allFieldsOk = NAKSHATRAS.every((n, i) =>
+        n.index === i &&
+        Number.isInteger(n.hip) && n.hip > 0 &&
+        Number.isFinite(n.raDeg) && n.raDeg >= 0 && n.raDeg < 360 &&
+        Number.isFinite(n.decDeg) && n.decDeg >= -90 && n.decDeg <= 90 &&
+        Number.isFinite(n.pmRaMas) && Number.isFinite(n.pmDecMas) &&
+        Number.isFinite(n.mag) && validSp.has(n.sp)
+      );
+      add(
+        'Catalog Integrity',
+        '27 unique HIP IDs, bounded ICRS/pm/mag/SpType',
+        '27/27 valid & unique',
+        `${NAKSHATRAS.length} stars, ${hips.size} unique HIPs`,
+        allFieldsOk && NAKSHATRAS.length === 27 && hips.size === 27 ? 'EXACT' : 'INVALID',
+        allFieldsOk && NAKSHATRAS.length === 27 && hips.size === 27
+      );
+
+      // -----------------------------------------------------------------------
+      // 2. Spica (citrā, HIP 65474) Lahiri Anchor Check (1956, J2000, 2026)
+      // -----------------------------------------------------------------------
+      const spica = NAKSHATRAS[13];
+      const spicaEpochs = [
+        { label: '1956-03-21 (ICRC baseline)', et: -43.781 * SEC_PER_JULIAN_YEAR },
+        { label: '2000-01-01 (J2000.0)',       et: 0 },
+        { label: '2026-01-01',                 et: 26.0 * SEC_PER_JULIAN_YEAR },
+      ];
+      spicaEpochs.forEach(({ label, et }) => {
+        const eop = getEarthOrientationParams(et);
+        const f = computeYogataraEcliptic(spica, et, eop);
+        const lahiri = getAyanamsaDeg(et, 'lahiri', eop);
+        const sidLon = mod360(f.lonDeg - lahiri);
+        const errArcmin = shortestAngleDeg(sidLon, 180.0) * 60;
+        add(
+          'Citrapakṣaḥ Anchor',
+          `Spica (HIP 65474) Lahiri λ @ ${label}`,
+          '180°00′ (±2′)',
+          `${sidLon.toFixed(4)}°`,
+          `${errArcmin >= 0 ? '+' : ''}${errArcmin.toFixed(2)}′`,
+          Math.abs(errArcmin) <= 2.0
+        );
+      });
+
+      // -----------------------------------------------------------------------
+      // 3. Landmark J2000 Mean Ecliptic Coordinates (Hipparcos I/311/hip2 -> IAU ε0)
+      // -----------------------------------------------------------------------
+      const eopJ2000 = getEarthOrientationParams(0);
+      const landmarks = [
+        { idx: 3,  name: 'Aldebaran (α Tau)', refLon: 69.78919,  refLat: -5.46733 },
+        { idx: 9,  name: 'Regulus (α Leo)',   refLon: 149.82913, refLat: 0.46484  },
+        { idx: 13, name: 'Spica (α Vir)',     refLon: 203.84136, refLat: -2.05449 },
+        { idx: 14, name: 'Arcturus (α Boo)',  refLon: 204.23362, refLat: 30.73623 },
+        { idx: 17, name: 'Antares (α Sco)',   refLon: 249.76229, refLat: -4.56994 },
+        { idx: 21, name: 'Altair (α Aql)',    refLon: 301.77642, refLat: 29.30346 },
+      ];
+      landmarks.forEach(({ idx, name, refLon, refLat }) => {
+        const star = NAKSHATRAS[idx];
+        const f = computeYogataraEcliptic(star, 0, eopJ2000);
+        // Remove J2000 nutation dPsi to compare against Mean Ecliptic J2000
+        const meanLon = mod360(f.lonDeg - eopJ2000.dPsiArcsec / 3600);
+        const dLonArcsec = shortestAngleDeg(meanLon, refLon) * 3600;
+        const dLatArcsec = (f.latDeg - refLat) * 3600;
+        const errArcsec = Math.hypot(dLonArcsec * Math.cos(refLat * DEG2RAD), dLatArcsec);
+        add(
+          'J2000 Ecliptic',
+          `${name} (HIP ${star.hip})`,
+          `λ=${refLon.toFixed(5)}°, β=${refLat >= 0 ? '+' : ''}${refLat.toFixed(5)}°`,
+          `λ=${meanLon.toFixed(5)}°, β=${f.latDeg >= 0 ? '+' : ''}${f.latDeg.toFixed(5)}°`,
+          `${errArcsec.toFixed(3)}″`,
+          errArcsec < 0.25
+        );
+      });
+
+      // -----------------------------------------------------------------------
+      // 4. 100-Year Proper Motion Propagation (Arcturus, Altair, Pollux)
+      // -----------------------------------------------------------------------
+      const et100 = 100 * SEC_PER_JULIAN_YEAR;
+      const eop100 = getEarthOrientationParams(et100);
+      [
+        { idx: 14, name: 'Arcturus (HIP 69673)', expRaCos: -109.339, expDec: -200.006 },
+        { idx: 21, name: 'Altair (HIP 97649)',   expRaCos: +53.623,  expDec: +38.529  },
+        { idx: 6,  name: 'Pollux (HIP 37826)',   expRaCos: -62.655,  expDec: -4.580   },
+      ].forEach(({ idx, name, expRaCos, expDec }) => {
+        const star = NAKSHATRAS[idx];
+        const f0 = computeYogataraEcliptic(star, 0, eopJ2000);
+        const f1 = computeYogataraEcliptic(star, et100, eop100);
+        const gotRaCos = shortestAngleDeg(f1.raICRS, f0.raICRS) * 3600 * Math.cos(star.decDeg * DEG2RAD);
+        const gotDec = (f1.decICRS - f0.decICRS) * 3600;
+        const err = Math.hypot(gotRaCos - expRaCos, gotDec - expDec);
+        add(
+          'Proper Motion (+100 yr)',
+          name,
+          `Δα*=${expRaCos >= 0 ? '+' : ''}${expRaCos.toFixed(3)}″, Δδ=${expDec >= 0 ? '+' : ''}${expDec.toFixed(3)}″`,
+          `Δα*=${gotRaCos >= 0 ? '+' : ''}${gotRaCos.toFixed(3)}″, Δδ=${gotDec >= 0 ? '+' : ''}${gotDec.toFixed(3)}″`,
+          `${err.toFixed(4)}″`,
+          err < 0.01
+        );
+      });
+
+      // -----------------------------------------------------------------------
+      // 5. 50-Year Precession vs. Sidereal Stability (2000 -> 2050)
+      // -----------------------------------------------------------------------
+      const et50 = 50 * SEC_PER_JULIAN_YEAR;
+      const eop50 = getEarthOrientationParams(et50);
+      const sp0 = computeYogataraEcliptic(spica, 0, eopJ2000);
+      const sp50 = computeYogataraEcliptic(spica, et50, eop50);
+      const dTrop = shortestAngleDeg(sp50.lonDeg, sp0.lonDeg);
+      const sid0 = mod360(sp0.lonDeg - getAyanamsaDeg(0, 'lahiri', eopJ2000));
+      const sid50 = mod360(sp50.lonDeg - getAyanamsaDeg(et50, 'lahiri', eop50));
+      const dSid = shortestAngleDeg(sid50, sid0);
+      add(
+        'Precession (2000→2050)',
+        'Spica Tropical Δλ (general precession + nutation)',
+        '+0.68° to +0.72° (~50.3″/yr)',
+        `${dTrop >= 0 ? '+' : ''}${dTrop.toFixed(4)}°`,
+        dTrop > 0.68 && dTrop < 0.72 ? 'PASS' : 'OUT OF RANGE',
+        dTrop > 0.68 && dTrop < 0.72
+      );
+      add(
+        'Sidereal Stability',
+        'Spica Lahiri Sidereal Δλ (2000→2050)',
+        '|< 0.01°| (proper motion only)',
+        `${dSid >= 0 ? '+' : ''}${(dSid * 3600).toFixed(2)}″`,
+        `${(dSid * 3600).toFixed(2)}″`,
+        Math.abs(dSid) < 0.01
+      );
+
+      // -----------------------------------------------------------------------
+      // 6. Cylindrical Rim Projection Geometry (all 27 stars)
+      // -----------------------------------------------------------------------
+      let maxRimErr = 0;
+      let maxRayErr = 0;
+      const et2026 = 26 * SEC_PER_JULIAN_YEAR;
+      const eop2026 = getEarthOrientationParams(et2026);
+      const lahiri2026 = getAyanamsaDeg(et2026, 'lahiri', eop2026);
+
+      NAKSHATRAS.forEach((star) => {
+        const f = computeYogataraEcliptic(star, et2026, eop2026);
+        const [x, y, z] = projectEclipticToRim(f.ecl, R_NAK_OUT);
+        const rHoriz = Math.hypot(x, z);
+        maxRimErr = Math.max(maxRimErr, Math.abs(rHoriz - R_NAK_OUT));
+
+        // Compare normalized 3D vector (x, y, z) to exact Three.js geocentric direction (ex, ez, -ey)
+        const lenP = Math.hypot(x, y, z);
+        const lenE = Math.hypot(f.ecl[0], f.ecl[1], f.ecl[2]);
+        const dot = (x * f.ecl[0] + y * f.ecl[2] + z * (-f.ecl[1])) / (lenP * lenE);
+        maxRayErr = Math.max(maxRayErr, Math.abs(1 - dot));
+      });
+
+      add(
+        '3D Rim Projection',
+        'All 27 drop-lines land on R_NAK_OUT (7.82)',
+        '|r − 7.82| < 1e-12',
+        `max err = ${maxRimErr.toExponential(2)}`,
+        maxRimErr < 1e-12 ? 'EXACT' : 'DRIFT',
+        maxRimErr < 1e-12
+      );
+      add(
+        '3D Direction Fidelity',
+        'All 27 projected rays match true geocentric unit vectors',
+        '|1 − dot| < 1e-12',
+        `max err = ${maxRayErr.toExponential(2)}`,
+        maxRayErr < 1e-12 ? 'EXACT' : 'DRIFT',
+        maxRayErr < 1e-12
+      );
+
+      // Verify well-known physical sector offsets (Arcturus in citrā, Antares in anurādhā)
+      const arcturusSid = mod360(computeYogataraEcliptic(NAKSHATRAS[14], et2026, eop2026).lonDeg - lahiri2026);
+      const antaresSid = mod360(computeYogataraEcliptic(NAKSHATRAS[17], et2026, eop2026).lonDeg - lahiri2026);
+      add(
+        'Real Sky Offset Check',
+        'Arcturus (svātī) falls in citrā arc [173.33°, 186.67°)',
+        '~180.38° (citrā)',
+        `${arcturusSid.toFixed(2)}° (${NAKSHATRAS[Math.floor(arcturusSid / (360 / 27))].name})`,
+        Math.floor(arcturusSid / (360 / 27)) === 13 ? 'VERIFIED' : 'MISMATCH',
+        Math.floor(arcturusSid / (360 / 27)) === 13
+      );
+      add(
+        'Real Sky Offset Check',
+        'Antares (jyeṣṭhā) falls in anurādhā arc [213.33°, 226.67°)',
+        '~225.91° (anurādhā)',
+        `${antaresSid.toFixed(2)}° (${NAKSHATRAS[Math.floor(antaresSid / (360 / 27))].name})`,
+        Math.floor(antaresSid / (360 / 27)) === 16 ? 'VERIFIED' : 'MISMATCH',
+        Math.floor(antaresSid / (360 / 27)) === 16
+      );
+
+      // Render table
+      const tbody = document.getElementById('tbody');
+      let passed = 0;
+      for (const r of rows) {
+        if (r.ok) passed++;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${r.category}</td>
+          <td>${r.check}</td>
+          <td>${r.expected}</td>
+          <td>${r.computed}</td>
+          <td class="${r.ok ? 'pass' : 'fail'}">${r.deltaStr} (${r.ok ? 'PASS' : 'FAIL'})</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      const allOk = passed === rows.length;
+      const status = document.getElementById('status');
+      status.className = allOk ? 'pass' : 'fail';
+      status.textContent = allOk
+        ? `ALL ${passed}/${rows.length} YOGATĀRĀḤ STAR VERIFICATION CHECKS PASSED!`
+        : `${passed}/${rows.length} CHECKS PASSED — INSPECT FAILURES ABOVE`;
+
+      document.getElementById('raw').textContent = JSON.stringify({ passed, total: rows.length, rows }, null, 2);
+      window.__STAR_VERIFY_RESULT__ = { passed, total: rows.length, allOk, rows };
+    }
+
+    try {
+      run();
+    } catch (err) {
+      document.getElementById('status').className = 'fail';
+      document.getElementById('status').textContent = `ERROR: ${err.message}`;
+      console.error(err);
+    }
+  </script>
+</body>
+</html>

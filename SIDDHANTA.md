@@ -16,6 +16,7 @@ This tool follows the **dṛk-gaṇitam** (*dṛk-pañcāṅgam*) tradition: pre
 | ***nirṇayasindhuḥ*** & ***dharmasindhuḥ*** | Formalize the **udaya-tithiḥ** rule anchoring the governing *tithiḥ* of a civil day to local **sūryodayaḥ** (sunrise). |
 | **Indian Calendar Reform Committee Report (1955)** / *Indian Astronomical Ephemeris* | Defines the default **Lahiri (*citrapakṣaḥ*) ayanāṁśaḥ**, anchoring *citrā* (Spica, $\alpha$ Virginis) at $180^\circ 00'$ sidereal longitude. |
 | **NASA SPICE Ephemeris** & **IAU 1976/1980** | Provides high-precision planetary ephemerides, relativistic time scales (UTC ↔ TDB/ET), precession, nutation, and WGS-84 topocentric geometry. |
+| **ESA Hipparcos Catalogue** (`I/311/hip2` & `I/239/hip_main`) | Provides J2000.0 ICRS astrometry, proper motions, Johnson $V$ magnitudes, and spectral types for all 27 *yogatārāḥ* junction stars. |
 
 > **Note on Classical Epicycle Models:** This app intentionally uses modern NASA SPICE numerical ephemerides (*dṛk-gaṇitam*) rather than the historical *sūrya-siddhāntaḥ* mean-motion/epicycle tables or oscillatory $\pm 27^\circ$ trepidation (*ayanacalanam*), which drift from the observed sky today.
 
@@ -34,138 +35,174 @@ Sun, Moon, and Earth state vectors (position and velocity in the `J2000` Equator
 
 Implemented in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) with Julian centuries since J2000.0:
 
-```math
+$$
 T = \frac{\mathrm{ET}}{36525 \times 86400}
-```
+$$
 
 ### 3.1 IAU 1976 Precession (Lieske et al.)
 
-```math
+$$
 \begin{aligned}
 \zeta_A &= 2306.2181'' T + 0.30188'' T^2 + 0.017998'' T^3 \\
 z_A &= 2306.2181'' T + 1.09468'' T^2 + 0.018203'' T^3 \\
 \theta_A &= 2004.3109'' T - 0.42665'' T^2 - 0.041833'' T^3
 \end{aligned}
-```
+$$
 
-```math
+$$
 \vec{r}_{\mathrm{eq,mean}} = R_z(+z_A)\,R_y(-\theta_A)\,R_z(+\zeta_A)\,\vec{r}_{J2000}
-```
+$$
 
 ### 3.2 Obliquity & IAU 1980 Nutation
 
 Mean obliquity of the ecliptic:
 
-```math
+$$
 \varepsilon_0(T) = 84381.448'' - 46.8150'' T - 0.00059'' T^2 + 0.001813'' T^3
-```
+$$
 
 Principal nutation terms in longitude ($\Delta\psi$) and obliquity ($\Delta\varepsilon$) are evaluated from the fundamental Delaunay arguments ($\Omega, L, L', M, M'$; accurate to $< 0.1''$):
 
-```math
+$$
 \begin{aligned}
 \Delta\psi &\approx (-17.1996'' - 0.01742'' T)\sin\Omega - 1.3187''\sin(2L) - 0.2274''\sin(2L') + \dots \\
 \Delta\varepsilon &\approx (9.2025'' + 0.00089'' T)\cos\Omega + 0.5736''\cos(2L) + 0.0977''\cos(2L') + \dots
 \end{aligned}
-```
+$$
 
-Rotating $`\vec{r}_{\mathrm{eq,mean}}`$ around $+X$ by $+\varepsilon_0$ yields the Mean Ecliptic of Date; rotating around $+Z$ by $+\Delta\psi$ yields **True Ecliptic of Date** $`\vec{r}_{\mathrm{ecl}} = (x_e, y_e, z_e)`$, giving Tropical (*sāyanam*) ecliptic longitude $`\lambda_{\mathrm{say}}`$ and latitude $\beta$:
+Rotating $\vec{r} _ {\mathrm{eq,mean}}$ around $+X$ by $+\varepsilon _ 0$ yields the Mean Ecliptic of Date; rotating around $+Z$ by $+\Delta\psi$ yields **True Ecliptic of Date** $\vec{r} _ {\mathrm{ecl}} = (x _ e, y _ e, z _ e)$, giving Tropical (*sāyanam*) ecliptic longitude $\lambda _ {\mathrm{say}}$ and latitude $\beta$:
 
-```math
+$$
 \lambda_{\mathrm{say}} = \mathrm{atan2}(y_e, x_e) \bmod 360^\circ, \qquad \beta = \arcsin\!\left(\frac{z_e}{\lVert \vec{r}_{\mathrm{ecl}} \rVert}\right)
-```
+$$
 
 ### 3.3 *ayanāṁśaḥ* (Sidereal *nirayanam* Conversion)
 
 General precession in longitude from J2000.0:
 
-```math
+$$
 p_A(T) = 5028.796195'' T + 1.1054348'' T^2 + 0.00007964'' T^3
-```
+$$
 
 For **True Lahiri (*citrapakṣaḥ*)**, anchored to the Indian Calendar Reform Committee (1955) baseline of $23^\circ 15' 00''$ on 1956-03-21 00:00 TT (which precesses to Mean Lahiri $23^\circ 51' 40.0''$ at J2000.0):
 
-```math
+$$
 A_{\mathrm{Lahiri}}(T) = 23^\circ 51' 40.0'' + \frac{p_A(T) + \Delta\psi(T)}{3600}
-```
+$$
 
 Sidereal (*nirayanam*) longitude for any body:
 
-```math
+$$
 \lambda_{\mathrm{nir}} = (\lambda_{\mathrm{say}} - A) \bmod 360^\circ
-```
+$$
 
 Alternative selectable references:
-- **B. V. Raman:** $22^\circ 27' 37.6'' + p_A(T)/3600$
-- **Fagan–Bradley:** $24^\circ 44' 12.1'' + (p_A(T) + \Delta\psi)/3600$
+- **B. V. Raman:** $22^\circ 27' 37.6'' + p _ A(T)/3600$
+- **Fagan–Bradley:** $24^\circ 44' 12.1'' + (p _ A(T) + \Delta\psi)/3600$
 - **Tropical (*sāyanam*):** $A = 0^\circ$
 
 ---
 
 ## 4. The Five Limbs of *pañcāṅgam* (पञ्चाङ्गम्)
 
-Let $\lambda_S$ and $\lambda_M$ denote the apparent ecliptic longitudes of the Sun and Moon respectively (with superscript $\mathrm{nir}$ for sidereal and $\mathrm{say}$ for tropical).
+Let $\lambda _ S$ and $\lambda _ M$ denote the apparent ecliptic longitudes of the Sun and Moon respectively (with superscript $\mathrm{nir}$ for sidereal and $\mathrm{say}$ for tropical).
 
 ### 4.1 *tithiḥ* (तिथिः)
 
-```math
+$$
 \Delta\lambda = (\lambda_M - \lambda_S) \bmod 360^\circ, \qquad k_{\mathrm{tithi}} = \left\lfloor \frac{\Delta\lambda}{12^\circ} \right\rfloor \in \{0, 1, \dots, 29\}
-```
+$$
 
-- $`0 \le k_{\mathrm{tithi}} \le 14`$: **śuklapakṣaḥ** (Waxing, *pratipadā* through *pūrṇimā*)
-- $`15 \le k_{\mathrm{tithi}} \le 29`$: **kṛṣṇapakṣaḥ** (Waning, *pratipadā* through *amāvāsyā*)
-- ***ayanāṁśaḥ* Invariance:** Since $`\lambda_M^{\mathrm{nir}} - \lambda_S^{\mathrm{nir}} = (\lambda_M^{\mathrm{say}} - A) - (\lambda_S^{\mathrm{say}} - A) = \lambda_M^{\mathrm{say}} - \lambda_S^{\mathrm{say}}`$, *tithiḥ* is completely independent of *ayanāṁśaḥ*.
+- $0 \le k _ {\mathrm{tithi}} \le 14$: **śuklapakṣaḥ** (Waxing, *pratipadā* through *pūrṇimā*)
+- $15 \le k _ {\mathrm{tithi}} \le 29$: **kṛṣṇapakṣaḥ** (Waning, *pratipadā* through *amāvāsyā*)
+- ***ayanāṁśaḥ* Invariance:** Since $\lambda _ M^{\mathrm{nir}} - \lambda _ S^{\mathrm{nir}} = (\lambda _ M^{\mathrm{say}} - A) - (\lambda _ S^{\mathrm{say}} - A) = \lambda _ M^{\mathrm{say}} - \lambda _ S^{\mathrm{say}}$, *tithiḥ* is completely independent of *ayanāṁśaḥ*.
 
 ### 4.2 *karaṇam* (करणम् — Half-*tithiḥ*)
 
-```math
+$$
 k_{\mathrm{karana}} = \left\lfloor \frac{\Delta\lambda}{6^\circ} \right\rfloor \in \{0, 1, \dots, 59\}
-```
+$$
 
 - **4 Fixed (*sthiram*) *karaṇāni*:** $k = 0$ (*kiṁstughnaḥ*), $k = 57$ (*śakuniḥ*), $k = 58$ (*catuṣpadaḥ*), $k = 59$ (*nāgaḥ*).
 - **7 Movable (*caram*) *karaṇāni*:** For $1 \le k \le 56$, index $(k - 1) \bmod 7$ cycles 8 times through *bavaḥ*, *bālavaḥ*, *kaulavaḥ*, *taitilaḥ*, *garajaḥ*, *vaṇijaḥ*, *viṣṭiḥ (bhadrā)*.
 
 ### 4.3 *nakṣatram* (नक्षत्रम्) & *pādaḥ* (पादः)
 
-Each *nakṣatram* spans $\Delta\theta_N = \frac{360^\circ}{27} = 13^\circ 20'$, divided into 4 *pādāḥ* of $\frac{360^\circ}{108} = 3^\circ 20'$:
+Each *nakṣatram* spans $\Delta\theta _ N = 360^\circ / 27 = 13^\circ 20'$, divided into 4 *pādāḥ* of $360^\circ / 108 = 3^\circ 20'$:
 
-```math
+$$
 \begin{aligned}
 k_{\mathrm{nak}} &= \left\lfloor \frac{\lambda_M^{\mathrm{nir}}}{360^\circ / 27} \right\rfloor \in \{0, \dots, 26\} \\
 p_{\mathrm{pada}} &= \left\lfloor \frac{\lambda_M^{\mathrm{nir}} - k_{\mathrm{nak}} \cdot (360^\circ / 27)}{360^\circ / 108} \right\rfloor + 1 \in \{1, 2, 3, 4\}
 \end{aligned}
-```
+$$
 
-*rāśiḥ* (sidereal zodiac sign, $30^\circ$ each): $`k_{\mathrm{rashi}} = \lfloor \lambda^{\mathrm{nir}} / 30^\circ \rfloor \in \{0, \dots, 11\}`$.
+*rāśiḥ* (sidereal zodiac sign, $30^\circ$ each): $k _ {\mathrm{rashi}} = \lfloor \lambda^{\mathrm{nir}} / 30^\circ \rfloor$ (indices 0–11).
 
-### 4.4 *yogaḥ* (योगः)
+### 4.4 *yogatārāḥ* (योगताराः) — Hipparcos Junction Stars & 3D Projection
 
-```math
+All 27 traditional *yogatārāḥ* junction stars are stored in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) using official **ESA Hipparcos Catalogue** data (cross-verified against `IV/27A/catalog`):
+
+- **Astrometry & Proper Motions:** `HIP` identifiers, ICRS coordinates propagated from epoch J1991.25 to J2000.0 ($\alpha _ 0, \delta _ 0$), and proper motions ($\mu _ {\alpha\ast} = \mu _ \alpha \cos\delta _ 0$, $\mu _ \delta$ in $\mathrm{mas/yr}$) from the **Hipparcos New Reduction** (`I/311/hip2`, van Leeuwen 2007).
+- **Photometry & Spectral Class:** Johnson visual magnitudes ($V$) and spectral classes (`O/B/A/F/G/K/M`) from the **ESA Hipparcos Main Catalogue** (`I/239/hip_main`, 1997).
+
+For any selected epoch $\Delta t = \mathrm{ET} / (365.25 \times 86400)$ Julian years from J2000.0, each star's ICRS coordinates are linearly propagated by its proper motion:
+
+$$
+\begin{aligned}
+\delta(t) &= \delta_0 + \frac{\mu_\delta\,\Delta t}{3.6 \times 10^6} \\
+\alpha(t) &= \alpha_0 + \frac{\mu_{\alpha\ast}\,\Delta t}{3.6 \times 10^6 \cos\delta_0}
+\end{aligned}
+$$
+
+forming the epoch-propagated ICRS direction unit vector:
+
+$$
+\hat{u}_{\mathrm{ICRS}}(t) = \begin{bmatrix}
+\cos\delta(t)\cos\alpha(t) \\
+\cos\delta(t)\sin\alpha(t) \\
+\sin\delta(t)
+\end{bmatrix}
+$$
+
+Applying the IAU 1976/1980 precession and nutation pipeline of Section 3 maps $\hat{u} _ {\mathrm{ICRS}}(t)$ to True Ecliptic of Date $\hat{u} _ {\mathrm{ecl}} = (u _ x, u _ y, u _ z)$ — completely independent of *ayanāṁśaḥ*, so switching *ayanāṁśaḥ* rotates the zodiac ring relative to fixed physical stars.
+
+In the 3D planetarium ([`js/planetarium-scene.js`](js/planetarium-scene.js)), each star's geocentric direction ray is intersected with a vertical cylinder at the outer *nakṣatram* rim radius $R _ {\mathrm{nak,out}}$:
+
+$$
+h = \sqrt{u_x^2 + u_y^2}, \qquad (x,\; y,\; z)_{\mathrm{3D}} = R_{\mathrm{nak,out}}\!\left(\frac{u_x}{h},\; \frac{u_z}{h},\; -\frac{u_y}{h}\right)
+$$
+
+This preserves every star's exact 3D geocentric direction ray while ensuring every vertical drop-line lands directly on the outer *nakṣatram* rim at its true ecliptic longitude $\lambda _ {\mathrm{say}}$, with height $y = R _ {\mathrm{nak,out}}\tan\beta$ reflecting its true ecliptic latitude $\beta$. Because the 27 *nakṣatram* sectors divide the ecliptic into equal $13^\circ 20'$ mathematical arcs while physical stars are unevenly spaced, a few real stars fall outside their namesake sector — notably *svātī*'s **Arcturus** ($\alpha$ Boötis, `HIP 69673`, $180.38^\circ$ Lahiri sidereal, $+30.74^\circ$ latitude) projecting inside *citrā*'s arc beside Spica ($179.99^\circ$), and *jyeṣṭhā*'s **Antares** ($\alpha$ Scorpii, `HIP 80763`, $225.91^\circ$) lying $0.76^\circ$ inside *anurādhā*'s arc.
+
+### 4.5 *yogaḥ* (योगः)
+
+$$
 \Sigma\lambda = \left(\lambda_S^{\mathrm{nir}} + \lambda_M^{\mathrm{nir}}\right) \bmod 360^\circ, \qquad k_{\mathrm{yoga}} = \left\lfloor \frac{\Sigma\lambda}{360^\circ / 27} \right\rfloor \in \{0, \dots, 26\}
-```
+$$
 
-### 4.5 *vāsaraḥ* (वासरः), Local *sūryodayaḥ* & *udaya-tithiḥ*
+### 4.6 *vāsaraḥ* (वासरः), Local *sūryodayaḥ* & *udaya-tithiḥ*
 
-For observer geodetic latitude $\phi$ and longitude $`\lambda_{\mathrm{obs}}`$, Greenwich Apparent Sidereal Time $`\theta_{\mathrm{GAST}}`$ (IAU 1982 GMST + equation of the equinoxes $`\Delta\psi\cos\varepsilon_{\mathrm{true}}`$), and apparent Sun Right Ascension $\alpha_S$ and Declination $\delta_S$:
+For observer geodetic latitude $\phi$ and longitude $\lambda _ {\mathrm{obs}}$, Greenwich Apparent Sidereal Time $\theta _ {\mathrm{GAST}}$ (IAU 1982 GMST + equation of the equinoxes $\Delta\psi\cos\varepsilon _ {\mathrm{true}}$), and apparent Sun Right Ascension $\alpha _ S$ and Declination $\delta _ S$:
 
-```math
+$$
 \begin{aligned}
 H &= \theta_{\mathrm{GAST}} + \lambda_{\mathrm{obs}} - \alpha_S \\
 \sin h_S &= \sin\phi\sin\delta_S + \cos\phi\cos\delta_S\cos H
 \end{aligned}
-```
+$$
 
-- **Local Sunrise (*sūryodayaḥ*) & Sunset (*sūryāstaḥ*):** Found via bracketed bisection on SPICE for $h_S = -0.8333^\circ$ (accounting for standard solar semi-diameter $16'$ + atmospheric refraction $34'$).
-- **Vedic *vāsaraḥ* Rule:** Let $`d_{\mathrm{civil}} \in \{0, \dots, 6\}`$ be the observer's IANA DST-aware local civil weekday. If $`t < t_{\mathrm{sunrise}}`$, the active Vedic day belongs to the previous weekday:
+- **Local Sunrise (*sūryodayaḥ*) & Sunset (*sūryāstaḥ*):** Found via bracketed bisection on SPICE for $h _ S = -0.8333^\circ$ (accounting for standard solar semi-diameter $16'$ + atmospheric refraction $34'$).
+- **Vedic *vāsaraḥ* Rule:** Let $d _ {\mathrm{civil}}$ (0–6) be the observer's IANA DST-aware local civil weekday. If $t < t _ {\mathrm{sunrise}}$, the active Vedic day belongs to the previous weekday:
 
-```math
+$$
 d_{\mathrm{vedic}} = \begin{cases}
 (d_{\mathrm{civil}} + 6) \bmod 7, & t < t_{\mathrm{sunrise}} \\
 d_{\mathrm{civil}}, & t \ge t_{\mathrm{sunrise}}
 \end{cases}
-```
+$$
 
-- ***udaya-tithiḥ*:** Evaluated at the active Vedic sunrise instant $`t_{\mathrm{udaya}}`$ (today's sunrise if $`t \ge t_{\mathrm{sunrise}}`$, or yesterday's sunrise if $`t < t_{\mathrm{sunrise}}`$).
+- ***udaya-tithiḥ*:** Evaluated at the active Vedic sunrise instant $t _ {\mathrm{udaya}}$ (today's sunrise if $t \ge t _ {\mathrm{sunrise}}$, or yesterday's sunrise if $t < t _ {\mathrm{sunrise}}$).
 - **Exact Boundary Finding:** Start and end instants of the active *tithiḥ*, *nakṣatram*, and *yogaḥ* are solved directly via 18-iteration bisection on the SPICE ephemeris (to $< 1\ \mathrm{s}$ precision).
 
 ---
@@ -174,29 +211,29 @@ d_{\mathrm{civil}}, & t \ge t_{\mathrm{sunrise}}
 
 ### 5.1 True (Osculating) Nodes (*sphuṭaḥ rāhuḥ / ketuḥ*)
 
-From the geocentric geometric (`NONE`) lunar state $`(\vec{r}_M, \vec{v}_M)`$ rotated into True Ecliptic of Date, the Moon's instantaneous specific orbital angular momentum is:
+From the geocentric geometric (`NONE`) lunar state $(\vec{r} _ M, \vec{v} _ M)$ rotated into True Ecliptic of Date, the Moon's instantaneous specific orbital angular momentum is:
 
-```math
+$$
 \vec{h}_M = \vec{r}_M \times \vec{v}_M, \qquad \hat{h}_M = \frac{\vec{h}_M}{\lVert \vec{h}_M \rVert}
-```
+$$
 
 The North Ecliptic Pole is $\hat{z} = (0, 0, 1)$. The **Ascending Node (True *rāhuḥ* ☊)** — where the Moon crosses from south to north of the ecliptic — and **Descending Node (True *ketuḥ* ☋)** are:
 
-```math
+$$
 \vec{n} = \hat{z} \times \hat{h}_M = (-h_{M,y},\; h_{M,x},\; 0), \qquad \hat{n}_{\mathrm{rahu}} = \frac{\vec{n}}{\lVert \vec{n} \rVert}, \qquad \hat{n}_{\mathrm{ketu}} = -\hat{n}_{\mathrm{rahu}}
-```
+$$
 
 Instantaneous lunar orbital inclination relative to the ecliptic (oscillating between $4.99^\circ$ and $5.30^\circ$):
 
-```math
+$$
 i = \arccos(h_{M,z}) \approx 5.145^\circ
-```
+$$
 
 ### 5.2 Mean Node (*madhyamaḥ rāhuḥ*)
 
-```math
+$$
 \Omega_{\mathrm{mean}}(T) = \left(125.04452^\circ - 1934.136261^\circ T + 0.0020708^\circ T^2 + \frac{T^3}{450000}\right) \bmod 360^\circ
-```
+$$
 
 Regressing retrograde at $-19.3414^\circ/\mathrm{yr}$ (one full $360^\circ$ revolution every **18.61 tropical years**).
 
@@ -206,31 +243,31 @@ Regressing retrograde at $-19.3414^\circ/\mathrm{yr}$ (one full $360^\circ$ revo
 
 For local solar eclipse visibility (and optional topocentric *pañcāṅgam* mode), the observer's surface position on the WGS-84 ellipsoid ($a = 6378.137\ \mathrm{km}$, $f = 1/298.257223563$, $e^2 = 2f - f^2$) is:
 
-```math
+$$
 N(\phi) = \frac{a}{\sqrt{1 - e^2 \sin^2\phi}}
-```
+$$
 
-```math
+$$
 \vec{r}_{\mathrm{ECEF}} = \begin{bmatrix}
 N\cos\phi\cos\lambda_{\mathrm{obs}} \\
 N\cos\phi\sin\lambda_{\mathrm{obs}} \\
 N(1 - e^2)\sin\phi
 \end{bmatrix}
-```
+$$
 
-Rotating $`\vec{r}_{\mathrm{ECEF}}`$ by $`+\theta_{\mathrm{GAST}}`$ around $+Z$ into True Equatorial of Date and by $`+\varepsilon_{\mathrm{true}}`$ around $+X$ into True Ecliptic of Date gives $`\vec{r}_{\mathrm{obs,ecl}}`$. The topocentric vector to a body is:
+Rotating $\vec{r} _ {\mathrm{ECEF}}$ by $+\theta _ {\mathrm{GAST}}$ around $+Z$ into True Equatorial of Date and by $+\varepsilon _ {\mathrm{true}}$ around $+X$ into True Ecliptic of Date gives $\vec{r} _ {\mathrm{obs,ecl}}$. The topocentric vector to a body is:
 
-```math
+$$
 \vec{r}_{\mathrm{topo}} = \vec{r}_{\mathrm{geo}} - \vec{r}_{\mathrm{obs,ecl}}
-```
+$$
 
-Because Earth's radius subtends up to $\arcsin(a / r_M) \approx 0.95^\circ$ to $1.02^\circ$ at lunar distance, topocentric parallax shifts the Moon's apparent sky position by up to $\sim 1^\circ$ depending on observer location — essential for distinguishing local solar eclipse totality (e.g., Austin, TX on 2024-04-08) from non-visibility elsewhere on Earth.
+Because Earth's radius subtends up to $\arcsin(a / r _ M) \approx 0.95^\circ$ to $1.02^\circ$ at lunar distance, topocentric parallax shifts the Moon's apparent sky position by up to $\sim 1^\circ$ depending on observer location — essential for distinguishing local solar eclipse totality (e.g., Austin, TX on 2024-04-08) from non-visibility elsewhere on Earth.
 
 ---
 
 ## 7. Independent Verification Suites
 
-Two reproducible verification suites live under [`tests/`](tests/) to validate both the SPICE ephemeris reader and the full end-to-end *pañcāṅgam* & sunrise pipeline.
+Three reproducible verification suites live under [`tests/`](tests/) to validate the SPICE ephemeris reader, the end-to-end *pañcāṅgam* & sunrise pipeline, and the 27 Hipparcos *yogatārāḥ* star calculations.
 
 ### 7.1 Layer 1 — Pure-JS SPICE Reader vs. Official NASA CSPICE N0067
 
@@ -261,7 +298,17 @@ Two reproducible verification suites live under [`tests/`](tests/) to validate b
 | 2025-03-14 New Delhi | Sunrise / Sunset | 06:32 / 18:29 IST | 06:32 / 18:29 IST | $+0.05 / +0.01\ \mathrm{min}$ |
 | 2025-03-14 New Delhi | *pūrṇimā* ends | 12:23 IST | 12:24 IST | $+1.65\ \mathrm{min}$ |
 | 2025-03-14 New Delhi | *śūlaḥ yogaḥ* ends | 13:24 IST | 13:24 IST | $+0.39\ \mathrm{min}$ |
-| 2026-01-14 New Delhi | *makarasaṅkrāntiḥ* ($`\lambda_S^{\mathrm{nir}} = 270^\circ`$) | 15:13 IST | 15:12:59 IST | $-0.02\ \mathrm{min}$ |
+| 2026-01-14 New Delhi | *makarasaṅkrāntiḥ* ($\lambda _ S^{\mathrm{nir}} = 270^\circ$) | 15:13 IST | 15:12:59 IST | $-0.02\ \mathrm{min}$ |
 | 2024-04-08 Ujjain | Sunrise / Sunset | 06:12 / 18:44 IST | 06:12 / 18:45 IST | $+0.41 / +1.15\ \mathrm{min}$ |
 
 *(Sub-minute to ~1.5-minute differences in rounded published transition times reflect differences in minute truncation/rounding and minor geocentric vs. topocentric/nutation conventions across pañcāṅgam publishers; e.g., exact NASA geocentric conjunction on 2024-04-08 was `18:20:49 UTC` = `23:50:49 IST` and exact Full Moon on 2025-03-14 was `06:54:40 UTC` = `12:24:40 IST`.)*
+
+### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion & 3D Projection
+
+- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) across 19 automated checks (`19/19 PASS`):
+  - **Catalog integrity:** All 27 entries present with unique valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, and valid spectral classes.
+  - ***citrapakṣaḥ* anchor:** Spica (`HIP 65474`) Lahiri sidereal longitude within `< 2'` of $180^\circ 00'$ at 1956-03-21 (ICRC baseline), J2000.0, and 2026.
+  - **J2000 ecliptic benchmarks:** 6 landmark stars (Aldebaran, Regulus, Spica, Arcturus, Antares, Altair) matching reference J2000 mean ecliptic $(\lambda, \beta)$ to `< 0.25''`.
+  - **Proper motion (+100 yr):** Arcturus, Altair, and Pollux matching Hipparcos `I/311/hip2` proper-motion shifts to `< 0.01''`.
+  - **Precession vs. sidereal stability (2000 → 2050):** Spica tropical longitude advances by $+0.70^\circ$ while Lahiri sidereal longitude stays stationary to within proper motion (`< 0.01°`).
+  - **3D cylindrical rim projection:** All 27 drop-lines land on $R _ {\mathrm{nak,out}} = 7.82$ and preserve true geocentric unit direction rays to `< 10⁻¹²`.
