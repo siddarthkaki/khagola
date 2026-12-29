@@ -271,8 +271,8 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 
 ### 7.1 Layer 1 — Pure-JS SPICE Reader vs. Official NASA CSPICE N0067
 
-- **Reference Generator:** [`tests/gen_cspice_ref.c`](tests/gen_cspice_ref.c) links directly against official NASA `cspice.a` (N0067) to dump ground-truth `str2et_c` and `spkezr_c` state vectors into [`tests/cspice_reference.json`](tests/cspice_reference.json) across 7 epochs (1975–2027).
-- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-spice.html` ([`tests/verify-spice.html`](tests/verify-spice.html)) compares [`js/spice-reader.js`](js/spice-reader.js) against `cspice_reference.json`:
+- **Reference Generator:** [`tests/gen_cspice_ref.c`](tests/gen_cspice_ref.c) (with [`tests/dynamic_frames.tf`](tests/dynamic_frames.tf)) links directly against official NASA `cspice.a` (N0067) to dump ground-truth `str2et_c`, `spkezr_c`, `pxform_c("J2000", "ITRF93")`, dynamic IAU 1976/1980 `TRUE_EQUATOR_AND_EQUINOX_OF_DATE` frames, and WGS-84 `georec_c` / Ujjain solar altitudes into [`tests/cspice_reference.json`](tests/cspice_reference.json) across 7 epochs (1975–2027).
+- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-spice.html` ([`tests/verify-spice.html`](tests/verify-spice.html)) compares [`js/spice-reader.js`](js/spice-reader.js) and [`js/jyotisha-engine.js`](js/jyotisha-engine.js) against `cspice_reference.json`:
 
 | Quantity (7 Epochs, 1975–2027) | Max Discrepancy vs. CSPICE N0067 | Status |
 |---|---|---|
@@ -281,6 +281,9 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 | Sun Geometric Position (`J2000`) | $3.09 \times 10^{-8}\ \mathrm{km}$ ($\sim 31\ \mu\mathrm{m}$) | PASS |
 | Moon Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Sun Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
+| Binary Earth PCK (`J2000 → ITRF93`, 5 covered epochs) | $\max\lvert\Delta M\rvert \le 2.80 \times 10^{-15}$ (machine precision) | PASS |
+| Ujjain Solar Altitude (`ITRF93`, 5 covered epochs) | $< 0.005''$ | PASS |
+| True Equator of Date (`IAU 1976/1980` precession + nutation) | $\le 0.032''$ | PASS |
 
 ### 7.2 Layer 2 — End-to-End *pañcāṅgam* & Sunrise vs. Published Drik Panchang & TimeAndDate
 

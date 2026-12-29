@@ -20,8 +20,8 @@ Three automated browser verification suites validate the SPICE kernel math, end-
 
 1. **SPICE Ephemeris Reader vs. Official NASA CSPICE N0067**
    - Open **http://127.0.0.1:8090/tests/verify-spice.html**
-   - Compares `js/spice-reader.js` against ground-truth vectors in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c`) across 7 epochs (1975–2027), plus 6 Binary Earth PCK (`earth_latest_high_prec.bpc`, `J2000 → ITRF93`) checks:
-     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″`, and PCK matrix orthogonality `< 10⁻¹³` with verified IERS `UT1 − UTC` (`7/7 SPK + 6/6 PCK PASS`).
+   - Compares `js/spice-reader.js` and `js/jyotisha-engine.js` against ground-truth vectors, `pxform_c("J2000", "ITRF93")` matrices, dynamic IAU 1976/1980 frames, and Ujjain solar altitudes in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c` + `tests/dynamic_frames.tf`) across 7 epochs (1975–2027):
+     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″`, `J2000 → ITRF93` PCK matrix error `≤ 2.8 × 10⁻¹⁵`, and True Equator of Date precession/nutation error `≤ 0.032″` (`7/7 SPK + 7/7 PCK/Frame PASS`).
 2. **End-to-End Pañcāṅgam, Saṅkrāntiḥ & Sunrise vs. Published Drik Panchang / TimeAndDate**
    - Open **http://127.0.0.1:8090/tests/verify-panchanga.html**
    - Validates 24 benchmarks across multiple dates and cities (2024-04-08 solar eclipse, 2025-03-14 lunar eclipse, 2026-01-14 Makarasaṅkrāntiḥ; New Delhi, Ujjain, Austin):

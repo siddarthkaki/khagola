@@ -407,7 +407,7 @@ export function getEarthOrientationParams(et) {
     + 0.1426 * Math.sin(M)
     + 0.0712 * Math.sin(Mp)
     - 0.0517 * Math.sin(2 * L + M)
-    - 0.0386 * Math.sin(2 * L - om)
+    - 0.0386 * Math.sin(2 * Lp - om)
     - 0.0301 * Math.sin(2 * Lp + Mp)
     + 0.0217 * Math.sin(2 * L - M);
 
@@ -417,7 +417,7 @@ export function getEarthOrientationParams(et) {
     + 0.0977 * Math.cos(2 * Lp)
     - 0.0895 * Math.cos(2 * om)
     + 0.0224 * Math.cos(2 * L + M)
-    + 0.0200 * Math.cos(2 * L - om)
+    + 0.0200 * Math.cos(2 * Lp - om)
     + 0.0129 * Math.cos(2 * Lp + Mp);
 
   const dPsi = dPsiArcsec * ARCSEC2RAD;
