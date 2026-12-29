@@ -11,7 +11,15 @@
  *   - Sunrise, Sunset, solar elevation & local Sidereal Time for any geographic observer
  */
 
-import { SEC_PER_DAY } from './spice-reader.js';
+import {
+  SEC_PER_DAY,
+  getEarthOrientationParams,
+  j2000ToFrames,
+  pxform,
+  mxv,
+} from './spice-reader.js';
+
+export { getEarthOrientationParams, j2000ToFrames, pxform };
 
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
@@ -290,16 +298,11 @@ export function getObserverEclipticKm(dateUtc, et, observer, eop, pck = null) {
   const yE = N * cosP * Math.sin(lam);
   const zE = N * (1 - e2) * sinP;
 
-  // High-precision NAIF binary Earth PCK (ITRF93 -> J2000 via R^T, then -> True Ecliptic of Date)
+  // High-precision NAIF binary Earth PCK (ITRF93 -> True Ecliptic of Date via SPICE pxform)
   if (pck) {
-    const R = pck.pxformJ2000ToITRF93(et);
+    const R = pxform('ITRF93', 'TRUE_ECLIPTIC_OF_DATE', et, pck, eop);
     if (R) {
-      const rJ2000 = [
-        R[0][0] * xE + R[1][0] * yE + R[2][0] * zE,
-        R[0][1] * xE + R[1][1] * yE + R[2][1] * zE,
-        R[0][2] * xE + R[1][2] * yE + R[2][2] * zE,
-      ];
-      return j2000ToFrames(rJ2000, eop).ecl;
+      return mxv(R, [xE, yE, zE]);
     }
   }
 
@@ -365,130 +368,9 @@ export const ASTRONOMICAL_PRESETS = Object.freeze([
 ]);
 
 // ---------------------------------------------------------------------------
-// Precession, Nutation, Ecliptic Frame & Ayanamsa Math
+// Yogatārāḥ Junction Stars, Ayanāṁśaḥ & Sidereal Time
+// (J2000 <-> True Ecliptic / True Equator / ITRF93 frame math lives in spice-reader.js)
 // ---------------------------------------------------------------------------
-
-/**
- * Compute IAU 1976/1980 Precession + Nutation parameters for SPICE ET.
- */
-export function getEarthOrientationParams(et) {
-  const T = et / (36525 * SEC_PER_DAY);
-  const T2 = T * T;
-  const T3 = T2 * T;
-
-  // IAU 1976 Precession angles (arcseconds -> radians)
-  const zetaA = (2306.2181 * T + 0.30188 * T2 + 0.017998 * T3) * ARCSEC2RAD;
-  const zA    = (2306.2181 * T + 1.09468 * T2 + 0.018203 * T3) * ARCSEC2RAD;
-  const thetaA= (2004.3109 * T - 0.42665 * T2 - 0.041833 * T3) * ARCSEC2RAD;
-
-  // Mean obliquity of the ecliptic (arcseconds -> radians)
-  const eps0Arcsec = 84381.448 - 46.8150 * T - 0.00059 * T2 + 0.001813 * T3;
-  const eps0 = eps0Arcsec * ARCSEC2RAD;
-
-  // Fundamental Delaunay arguments (degrees -> radians)
-  const omegaDeg = mod360(125.04452 - 1934.136261 * T + 0.0020708 * T2 + T3 / 450000);
-  const Ldeg     = mod360(280.4665 + 36000.7698 * T);
-  const LpDeg    = mod360(218.3165 + 481267.8813 * T);
-  const Mdeg     = mod360(357.5277 + 35999.0503 * T);
-  const MpDeg    = mod360(134.9630 + 477198.8674 * T);
-
-  const om = omegaDeg * DEG2RAD;
-  const L  = Ldeg * DEG2RAD;
-  const Lp = LpDeg * DEG2RAD;
-  const M  = Mdeg * DEG2RAD;
-  const Mp = MpDeg * DEG2RAD;
-
-  // Principal IAU 1980 Nutation series (arcseconds) — accurate to < 0.1"
-  const dPsiArcsec =
-    (-17.1996 - 0.01742 * T) * Math.sin(om)
-    - 1.3187 * Math.sin(2 * L)
-    - 0.2274 * Math.sin(2 * Lp)
-    + 0.2062 * Math.sin(2 * om)
-    + 0.1426 * Math.sin(M)
-    + 0.0712 * Math.sin(Mp)
-    - 0.0517 * Math.sin(2 * L + M)
-    - 0.0386 * Math.sin(2 * Lp - om)
-    - 0.0301 * Math.sin(2 * Lp + Mp)
-    + 0.0217 * Math.sin(2 * L - M);
-
-  const dEpsArcsec =
-    (9.2025 + 0.00089 * T) * Math.cos(om)
-    + 0.5736 * Math.cos(2 * L)
-    + 0.0977 * Math.cos(2 * Lp)
-    - 0.0895 * Math.cos(2 * om)
-    + 0.0224 * Math.cos(2 * L + M)
-    + 0.0200 * Math.cos(2 * Lp - om)
-    + 0.0129 * Math.cos(2 * Lp + Mp);
-
-  const dPsi = dPsiArcsec * ARCSEC2RAD;
-  const dEps = dEpsArcsec * ARCSEC2RAD;
-  const epsTrue = eps0 + dEps;
-
-  // Precession matrix P = Rz_vec(+zA) * Ry_vec(-thetaA) * Rz_vec(+zetaA)
-  const cz = Math.cos(zetaA), sz = Math.sin(zetaA);
-  const ct = Math.cos(thetaA), st = Math.sin(thetaA);
-  const cZ = Math.cos(zA),    sZ = Math.sin(zA);
-
-  const P = [
-    [cZ * ct * cz - sZ * sz, -cZ * ct * sz - sZ * cz, -cZ * st],
-    [sZ * ct * cz + cZ * sz, -sZ * ct * sz + cZ * cz, -sZ * st],
-    [st * cz,                -st * sz,                 ct],
-  ];
-
-  // General precession in longitude from J2000 (arcsec)
-  const pAArcsec = 5028.796195 * T + 1.1054348 * T2 + 0.00007964 * T3;
-
-  return { T, P, eps0, epsTrue, dPsi, dEps, dPsiArcsec, pAArcsec, meanNodeTropicalDeg: omegaDeg };
-}
-
-/**
- * Rotate a 3-vector from J2000 Equatorial to Mean Equatorial of Date,
- * True Equatorial of Date, and True Ecliptic of Date.
- */
-export function j2000ToFrames(vec, eop) {
-  const [x0, y0, z0] = vec;
-  const P = eop.P;
-
-  // 1. Mean Equatorial of Date
-  const mx = P[0][0] * x0 + P[0][1] * y0 + P[0][2] * z0;
-  const my = P[1][0] * x0 + P[1][1] * y0 + P[1][2] * z0;
-  const mz = P[2][0] * x0 + P[2][1] * y0 + P[2][2] * z0;
-
-  // 2. Mean Ecliptic of Date (rotate around +X by +eps0)
-  const ce0 = Math.cos(eop.eps0), se0 = Math.sin(eop.eps0);
-  const exM = mx;
-  const eyM = my * ce0 + mz * se0;
-  const ezM = -my * se0 + mz * ce0;
-
-  // 3. True Ecliptic of Date (apply nutation in longitude +dPsi around +Z)
-  const cp = Math.cos(eop.dPsi), sp = Math.sin(eop.dPsi);
-  const ex = exM * cp - eyM * sp;
-  const ey = exM * sp + eyM * cp;
-  const ez = ezM;
-
-  // 4. True Equatorial of Date (rotate from True Ecliptic around +X by -epsTrue)
-  const ceT = Math.cos(eop.epsTrue), seT = Math.sin(eop.epsTrue);
-  const tx = ex;
-  const ty = ey * ceT - ez * seT;
-  const tz = ey * seT + ez * ceT;
-
-  const r = Math.hypot(ex, ey, ez);
-  const lonDeg = mod360(Math.atan2(ey, ex) * RAD2DEG);
-  const latDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, ez / r))) * RAD2DEG : 0;
-
-  const raDeg = mod360(Math.atan2(ty, tx) * RAD2DEG);
-  const decDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, tz / r))) * RAD2DEG : 0;
-
-  return {
-    ecl: [ex, ey, ez],
-    eqTrue: [tx, ty, tz],
-    lonDeg, // Tropical (Sayana) ecliptic longitude
-    latDeg, // Ecliptic latitude
-    raDeg,  // Apparent Right Ascension
-    decDeg, // Apparent Declination
-    distKm: r,
-  };
-}
 
 /**
  * Propagate a yogatārā star from its Hipparcos J2000.0 ICRS catalog entry
@@ -552,7 +434,7 @@ export function getAyanamsaDeg(et, systemId = 'lahiri', eop = null) {
 export function getGASTDeg(dateUtc, et, eop = null, pck = null) {
   const params = eop || getEarthOrientationParams(et);
   if (pck) {
-    const R = pck.pxformJ2000ToITRF93(et);
+    const R = pxform('J2000', 'ITRF93', et, pck, params);
     if (R) {
       // Row 0 of R_J2000->ITRF93 is the Greenwich Meridian (+X_ITRF93) expressed in J2000
       return j2000ToFrames(R[0], params).raDeg;
@@ -929,16 +811,11 @@ export class JyotishaEngine {
     // High-precision NAIF binary Earth PCK path: rotate J2000 body vector directly into ITRF93
     // (includes measured IERS UT1-UTC, polar motion, precession & nutation corrections)
     if (bodyJ2000 && this.pck) {
-      const R = this.pck.pxformJ2000ToITRF93(et);
+      const R = pxform('J2000', 'ITRF93', et, this.pck, eop);
       if (R) {
         const r = Math.hypot(bodyJ2000[0], bodyJ2000[1], bodyJ2000[2]);
         if (r > 0) {
-          const ux = bodyJ2000[0] / r;
-          const uy = bodyJ2000[1] / r;
-          const uz = bodyJ2000[2] / r;
-          const ix = R[0][0] * ux + R[0][1] * uy + R[0][2] * uz;
-          const iy = R[1][0] * ux + R[1][1] * uy + R[1][2] * uz;
-          const iz = R[2][0] * ux + R[2][1] * uy + R[2][2] * uz;
+          const [ix, iy, iz] = mxv(R, [bodyJ2000[0] / r, bodyJ2000[1] / r, bodyJ2000[2] / r]);
           const phi = latDeg * DEG2RAD;
           const lam = lonDeg * DEG2RAD;
           const sinAlt = Math.cos(phi) * Math.cos(lam) * ix + Math.cos(phi) * Math.sin(lam) * iy + Math.sin(phi) * iz;

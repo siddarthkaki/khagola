@@ -34,8 +34,8 @@ See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the f
 
 ## Features
 
-- **NASA SPICE Ephemeris & High-Precision Earth PCK in Pure JS (`js/spice-reader.js`)**
-  - Streams NASA SPICE planetary ephemeris (`.bsp`) and binary Earth Orientation PCK (`earth_latest_high_prec.bpc`, `J2000 ↔ ITRF93` with measured IERS `UT1 − UTC` and polar motion) directly in the browser via HTTP Byte-Range requests (with drag-and-drop support for custom `.bsp` / `.bpc` kernels and automatic analytical IAU fallback outside PCK coverage).
+- **NASA SPICE Ephemeris, Binary Earth PCK & Frame Subsystem in Pure JS (`js/spice-reader.js`)**
+  - Streams NASA SPICE planetary ephemeris (`.bsp`) and binary Earth Orientation PCK (`earth_latest_high_prec.bpc`, `J2000 ↔ ITRF93` with measured IERS `UT1 − UTC` and polar motion) via HTTP Byte-Range requests, and provides a unified SPICE-compatible `pxform()` frame subsystem (`J2000`, `ECLIPJ2000`, `MEAN/TRUE_EQUATOR_OF_DATE`, `MEAN/TRUE_ECLIPTIC_OF_DATE`, `ITRF93`) with drag-and-drop support for custom `.bsp` / `.bpc` kernels.
 - **Full Five-Limb Pañcāṅgam (`js/jyotisha-engine.js`)**
   - **Tithiḥ (तिथिः):** 12° Moon–Sun ecliptic elongation with phase SVG, progress bar, and exact SPICE-bisected start/end times (invariant to Ayanāṁśaḥ).
   - **Vāsaraḥ (वासरः):** Traditional sunrise-to-sunrise Vedic weekday with SPICE-computed local sunrise/sunset, and solar altitude at user-specified location.

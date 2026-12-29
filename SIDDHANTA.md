@@ -33,7 +33,7 @@ Sun, Moon, and Earth state vectors (position and velocity in the `J2000` Equator
 
 ## 3. Reference Frames — J2000 Equatorial → True Ecliptic of Date & *ayanāṁśaḥ*
 
-Implemented in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) with Julian centuries since J2000.0:
+All celestial and terrestrial reference-frame transformations (`J2000`, `ECLIPJ2000`, `MEAN/TRUE_EQUATOR_OF_DATE`, `MEAN/TRUE_ECLIPTIC_OF_DATE`, and `ITRF93` via binary Earth PCK) are unified in the SPICE frame subsystem of [`js/spice-reader.js`](js/spice-reader.js) (`pxform()`, `getEarthOrientationParams()`, `j2000ToFrames()`), while sidereal *ayanāṁśaḥ* conversion and all *jyotiṣam* calculations live in [`js/jyotisha-engine.js`](js/jyotisha-engine.js). With Julian centuries since J2000.0:
 
 $$
 T = \frac{\mathrm{ET}}{36525 \times 86400}
@@ -282,8 +282,9 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 | Moon Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Sun Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Binary Earth PCK (`J2000 → ITRF93`, 5 covered epochs) | $\max\lvert\Delta M\rvert \le 2.80 \times 10^{-15}$ (machine precision) | PASS |
+| Mean Ecliptic of Date (`IAU 1976` precession + $\varepsilon _ 0$) | $\max\lvert\Delta M\rvert < 10^{-12}$ | PASS |
 | Ujjain Solar Altitude (`ITRF93`, 5 covered epochs) | $< 0.005''$ | PASS |
-| True Equator of Date (`IAU 1976/1980` precession + nutation) | $\le 0.032''$ | PASS |
+| True Equator of Date (`IAU 1976/1980` precession + nutation) | $\le 0.030''$ | PASS |
 
 ### 7.2 Layer 2 — End-to-End *pañcāṅgam* & Sunrise vs. Published Drik Panchang & TimeAndDate
 

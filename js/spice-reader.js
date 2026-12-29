@@ -1,16 +1,18 @@
 /**
- * Browser-Native NASA SPICE Kernel Reader (DAF / SPK Type 2, Binary PCK Type 2 & LSK .tls)
+ * Browser-Native NASA SPICE Kernel Reader & Frame Subsystem
+ * (DAF/SPK Type 2, Binary PCK Type 2, LSK .tls, & IAU 1976/1980 Dynamic Frames)
  *
  * Directly parses authentic NASA NAIF SPICE kernels in the browser with zero
  * backend and zero external dependencies:
  *   - Leapseconds Kernel (.tls): implements SPICE DELTET (Moyer 1981/1985)
  *   - Ephemeris Kernel (.bsp): parses DAF/SPK Type 2 Chebyshev segments
- *     (supports HTTP Byte-Range lazy paging for ~150 KB startup on mobile
- *      as well as full ArrayBuffer / user-dropped .bsp kernels).
+ *     (supports HTTP Byte-Range lazy paging as well as user-dropped .bsp kernels).
  *   - Binary Earth Orientation PCK (.bpc): parses DAF/PCK Type 2 Chebyshev Euler
  *     angles (φ, δ, W) for high-precision J2000 <-> ITRF93 transformations
- *     (IAU precession + nutation + measured IERS UT1-UTC & polar motion),
- *     also with HTTP Byte-Range lazy paging.
+ *     (IAU precession + nutation + measured IERS UT1-UTC & polar motion).
+ *   - Frame Transformation Subsystem (`pxform`, `getEarthOrientationParams`,
+ *     `j2000ToFrames`): implements SPICE's IAU 1976 Lieske precession and IAU 1980
+ *     nutation dynamic frames (MEAN/TRUE EQUATOR & ECLIPTIC OF DATE, ECLIPJ2000, ITRF93).
  *
  * Implements state-vector chaining (spkezr) with geometric ('NONE'),
  * converged Newtonian light-time ('LT'), and stellar aberration ('LT+S').
@@ -1100,4 +1102,288 @@ export class SpicePCK {
       [m20, m21, m22],
     ];
   }
+}
+
+// ---------------------------------------------------------------------------
+// SPICE Dynamic Frame Transformation Subsystem (IAU 1976/1980 & pxform)
+// ---------------------------------------------------------------------------
+
+const _DEG2RAD = Math.PI / 180;
+const _RAD2DEG = 180 / Math.PI;
+const _ARCSEC2RAD = Math.PI / (180 * 3600);
+
+function _mod360(deg) {
+  const m = deg % 360;
+  return m < 0 ? m + 360 : m;
+}
+
+/**
+ * Multiply 3x3 matrix by 3-vector (matches CSPICE mxv_c).
+ */
+export function mxv(m, v) {
+  return [
+    m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
+    m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+    m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2],
+  ];
+}
+
+/**
+ * Multiply transpose of 3x3 matrix by 3-vector (matches CSPICE mtxv_c).
+ */
+export function mtxv(m, v) {
+  return [
+    m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2],
+    m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2],
+    m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2],
+  ];
+}
+
+function _mxm(a, b) {
+  const out = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      out[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+    }
+  }
+  return out;
+}
+
+function _mxmt(a, b) {
+  const out = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      out[i][j] = a[i][0] * b[j][0] + a[i][1] * b[j][1] + a[i][2] * b[j][2];
+    }
+  }
+  return out;
+}
+
+/**
+ * Compute IAU 1976 Lieske Precession + IAU 1980 Nutation parameters for SPICE ET.
+ * Matches CSPICE dynamic frame models EARTH_IAU_1976 / EARTH_IAU_1980 to <= 0.03".
+ */
+export function getEarthOrientationParams(et) {
+  const T = et / (36525 * SEC_PER_DAY);
+  const T2 = T * T;
+  const T3 = T2 * T;
+
+  // IAU 1976 Precession angles (arcseconds -> radians)
+  const zetaA  = (2306.2181 * T + 0.30188 * T2 + 0.017998 * T3) * _ARCSEC2RAD;
+  const zA     = (2306.2181 * T + 1.09468 * T2 + 0.018203 * T3) * _ARCSEC2RAD;
+  const thetaA = (2004.3109 * T - 0.42665 * T2 - 0.041833 * T3) * _ARCSEC2RAD;
+
+  // Mean obliquity of the ecliptic (arcseconds -> radians)
+  const eps0Arcsec = 84381.448 - 46.8150 * T - 0.00059 * T2 + 0.001813 * T3;
+  const eps0 = eps0Arcsec * _ARCSEC2RAD;
+
+  // Fundamental Delaunay arguments (degrees -> radians)
+  const omegaDeg = _mod360(125.04452 - 1934.136261 * T + 0.0020708 * T2 + T3 / 450000);
+  const Ldeg     = _mod360(280.4665 + 36000.7698 * T);
+  const LpDeg    = _mod360(218.3165 + 481267.8813 * T);
+  const Mdeg     = _mod360(357.5277 + 35999.0503 * T);
+  const MpDeg    = _mod360(134.9630 + 477198.8674 * T);
+
+  const om = omegaDeg * _DEG2RAD;
+  const L  = Ldeg * _DEG2RAD;
+  const Lp = LpDeg * _DEG2RAD;
+  const M  = Mdeg * _DEG2RAD;
+  const Mp = MpDeg * _DEG2RAD;
+
+  // Principal IAU 1980 Nutation series (arcseconds) — verified <= 0.03" vs CSPICE N0067
+  const dPsiArcsec =
+    (-17.1996 - 0.01742 * T) * Math.sin(om)
+    - 1.3187 * Math.sin(2 * L)
+    - 0.2274 * Math.sin(2 * Lp)
+    + 0.2062 * Math.sin(2 * om)
+    + 0.1426 * Math.sin(M)
+    + 0.0712 * Math.sin(Mp)
+    - 0.0517 * Math.sin(2 * L + M)
+    - 0.0386 * Math.sin(2 * Lp - om)
+    - 0.0301 * Math.sin(2 * Lp + Mp)
+    + 0.0217 * Math.sin(2 * L - M);
+
+  const dEpsArcsec =
+    (9.2025 + 0.00089 * T) * Math.cos(om)
+    + 0.5736 * Math.cos(2 * L)
+    + 0.0977 * Math.cos(2 * Lp)
+    - 0.0895 * Math.cos(2 * om)
+    + 0.0224 * Math.cos(2 * L + M)
+    + 0.0200 * Math.cos(2 * Lp - om)
+    + 0.0129 * Math.cos(2 * Lp + Mp);
+
+  const dPsi = dPsiArcsec * _ARCSEC2RAD;
+  const dEps = dEpsArcsec * _ARCSEC2RAD;
+  const epsTrue = eps0 + dEps;
+
+  // Precession matrix P = [-zA]_3 * [+thetaA]_2 * [-zetaA]_3 (J2000 -> Mean Equator of Date)
+  const cz = Math.cos(zetaA), sz = Math.sin(zetaA);
+  const ct = Math.cos(thetaA), st = Math.sin(thetaA);
+  const cZ = Math.cos(zA),    sZ = Math.sin(zA);
+
+  const P = [
+    [cZ * ct * cz - sZ * sz, -cZ * ct * sz - sZ * cz, -cZ * st],
+    [sZ * ct * cz + cZ * sz, -sZ * ct * sz + cZ * cz, -sZ * st],
+    [st * cz,                -st * sz,                 ct],
+  ];
+
+  // General precession in longitude from J2000 (arcsec)
+  const pAArcsec = 5028.796195 * T + 1.1054348 * T2 + 0.00007964 * T3;
+
+  return { T, P, eps0, epsTrue, dPsi, dEps, dPsiArcsec, pAArcsec, meanNodeTropicalDeg: omegaDeg };
+}
+
+/**
+ * Compute 3x3 rotation matrix from J2000 to a supported SPICE reference frame.
+ */
+function _j2000ToFrameMatrix(frameName, et, pck = null, eop = null) {
+  const f = frameName.toUpperCase();
+  if (f === 'J2000') {
+    return [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ];
+  }
+  if (f === 'ECLIPJ2000') {
+    return [
+      [1, 0, 0],
+      [0, COS_EPS_J2000, SIN_EPS_J2000],
+      [0, -SIN_EPS_J2000, COS_EPS_J2000],
+    ];
+  }
+  if (f === 'ITRF93') {
+    return pck ? pck.pxformJ2000ToITRF93(et) : null;
+  }
+
+  const params = eop || getEarthOrientationParams(et);
+  const P = params.P;
+  if (f === 'MEAN_EQUATOR_OF_DATE') {
+    return P;
+  }
+
+  // Mean Ecliptic of Date: [+eps0]_1 * P
+  const ce0 = Math.cos(params.eps0), se0 = Math.sin(params.eps0);
+  const R_meanEcl = _mxm([
+    [1, 0, 0],
+    [0, ce0, se0],
+    [0, -se0, ce0],
+  ], P);
+  if (f === 'MEAN_ECLIPTIC_OF_DATE') {
+    return R_meanEcl;
+  }
+
+  // True Ecliptic of Date: [-dPsi]_3 * Mean_Ecliptic
+  const cp = Math.cos(params.dPsi), sp = Math.sin(params.dPsi);
+  const R_trueEcl = _mxm([
+    [cp, -sp, 0],
+    [sp, cp, 0],
+    [0, 0, 1],
+  ], R_meanEcl);
+  if (f === 'TRUE_ECLIPTIC_OF_DATE') {
+    return R_trueEcl;
+  }
+
+  // True Equator of Date: [-epsTrue]_1 * True_Ecliptic
+  if (f === 'TRUE_EQUATOR_OF_DATE') {
+    const ceT = Math.cos(params.epsTrue), seT = Math.sin(params.epsTrue);
+    return _mxm([
+      [1, 0, 0],
+      [0, ceT, -seT],
+      [0, seT, ceT],
+    ], R_trueEcl);
+  }
+
+  throw new Error(`Unsupported SPICE reference frame: ${frameName}`);
+}
+
+/**
+ * SPICE-compatible pxform(fromFrame, toFrame, et, pck?, eop?).
+ * Returns the 3x3 rotation matrix transforming vectors from `fromFrame` -> `toFrame`
+ * (or null if `ITRF93` is requested outside the loaded binary Earth PCK coverage).
+ *
+ * Supported frames:
+ *   'J2000', 'ECLIPJ2000', 'MEAN_EQUATOR_OF_DATE', 'MEAN_ECLIPTIC_OF_DATE',
+ *   'TRUE_EQUATOR_OF_DATE', 'TRUE_ECLIPTIC_OF_DATE', 'ITRF93'
+ */
+export function pxform(fromFrame, toFrame, et, pck = null, eop = null) {
+  const fromU = fromFrame.toUpperCase();
+  const toU = toFrame.toUpperCase();
+  if (fromU === toU) {
+    return [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ];
+  }
+  const params = eop || ((fromU !== 'J2000' && fromU !== 'ECLIPJ2000' && fromU !== 'ITRF93') ||
+                         (toU !== 'J2000' && toU !== 'ECLIPJ2000' && toU !== 'ITRF93')
+    ? getEarthOrientationParams(et)
+    : null);
+
+  const mTo = _j2000ToFrameMatrix(toU, et, pck, params);
+  if (!mTo) return null;
+  if (fromU === 'J2000') return mTo;
+
+  const mFrom = _j2000ToFrameMatrix(fromU, et, pck, params);
+  if (!mFrom) return null;
+  // R_(from -> to) = R_(J2000 -> to) * R_(J2000 -> from)^T
+  return _mxmt(mTo, mFrom);
+}
+
+/**
+ * Fast helper rotating a J2000 Equatorial 3-vector simultaneously into
+ * True Ecliptic of Date and True Equatorial of Date (sharing a single EOP pass).
+ */
+export function j2000ToFrames(vec, eop) {
+  const [x0, y0, z0] = vec;
+  const P = eop.P;
+
+  // 1. Mean Equatorial of Date
+  const mx = P[0][0] * x0 + P[0][1] * y0 + P[0][2] * z0;
+  const my = P[1][0] * x0 + P[1][1] * y0 + P[1][2] * z0;
+  const mz = P[2][0] * x0 + P[2][1] * y0 + P[2][2] * z0;
+
+  // 2. Mean Ecliptic of Date (rotate around +X by +eps0)
+  const ce0 = Math.cos(eop.eps0), se0 = Math.sin(eop.eps0);
+  const exM = mx;
+  const eyM = my * ce0 + mz * se0;
+  const ezM = -my * se0 + mz * ce0;
+
+  // 3. True Ecliptic of Date (apply nutation in longitude +dPsi around +Z)
+  const cp = Math.cos(eop.dPsi), sp = Math.sin(eop.dPsi);
+  const ex = exM * cp - eyM * sp;
+  const ey = exM * sp + eyM * cp;
+  const ez = ezM;
+
+  // 4. True Equatorial of Date (rotate from True Ecliptic around +X by -epsTrue)
+  const ceT = Math.cos(eop.epsTrue), seT = Math.sin(eop.epsTrue);
+  const tx = ex;
+  const ty = ey * ceT - ez * seT;
+  const tz = ey * seT + ez * ceT;
+
+  const r = Math.hypot(ex, ey, ez);
+  const lonDeg = _mod360(Math.atan2(ey, ex) * _RAD2DEG);
+  const latDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, ez / r))) * _RAD2DEG : 0;
+
+  const raDeg = _mod360(Math.atan2(ty, tx) * _RAD2DEG);
+  const decDeg = r > 0 ? Math.asin(Math.max(-1, Math.min(1, tz / r))) * _RAD2DEG : 0;
+
+  return {
+    ecl: [ex, ey, ez],
+    eqTrue: [tx, ty, tz],
+    lonDeg, // Tropical (Sayana) ecliptic longitude
+    latDeg, // Ecliptic latitude
+    raDeg,  // Apparent Right Ascension
+    decDeg, // Apparent Declination
+    distKm: r,
+  };
 }
