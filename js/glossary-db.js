@@ -305,7 +305,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     deva: 'दृग्गणितम् (दृक्साम्यम्)',
     cat: 'siddhanta',
     keywords: 'drik ganita drigganita samya observational accuracy paramesvara bhaskara',
-    def: 'The classical principle (championed by Bhāskarācārya II and Parameśvara’s dṛggaṇitam) that astronomical computations must agree with direct observation of the sky — realized here via NASA JPL SPICE.',
+    def: 'The classical principle (championed by Bhāskarācārya II and Parameśvara’s dṛggaṇitam) that astronomical computations must agree with direct observation of the sky — realized here via NASA SPICE Ephemeris.',
   },
   {
     term: 'sūrya-siddhāntaḥ',
@@ -315,11 +315,11 @@ export const GLOSSARY_TERMS = Object.freeze([
     def: 'One of the earliest and most influential Sanskrit astronomical treatises, formalizing pañcāṅgam definitions, eclipse geometry, yogatārā coordinates, and spherical astronomy.',
   },
   {
-    term: 'SPICE / SPK (DE432s)',
-    deva: 'NASA JPL Ephemeris',
+    term: 'NASA SPICE Ephemeris',
+    deva: 'NASA SPICE Ephemeris',
     cat: 'siddhanta',
-    keywords: 'spice naif nasa jpl de432s bsp chebyshev kernel daf spkezr',
-    def: 'NASA NAIF’s Spacecraft, Planet, Instrument, C-matrix, Events system. This app parses the binary DAF/SPK Type 2 Chebyshev polynomials of kernels/de432s.bsp (1949–2050) directly in JavaScript.',
+    keywords: 'spice naif nasa de432s bsp ephemeris kernel',
+    def: 'NASA’s Spacecraft, Planet, Instrument, C-matrix, Events (SPICE) ephemeris system. Positions of the Sun, Moon, and Earth in khagolaḥ are computed directly from the loaded NASA SPICE ephemeris kernel.',
   },
   {
     term: 'LT+S (Light-Time & Aberration)',

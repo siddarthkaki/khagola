@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>खगोलः • khagolaḥ — Planetarium for jyotiṣa-siddhāntaḥ</title>
-  <meta name="description" content="खगोलः (khagolaḥ) — Interactive 3D Indian Astronomy (Jyotisha Siddhanta) planetarium powered directly by NASA JPL SPICE ephemeris kernels in the browser. Explore Panchanga (Tithi, Vasara, Nakshatra, Yoga, Karana), Rahu/Ketu lunar orbital nodes, 27 Nakshatras, 12 Rashis, and Ayanamsa." />
+  <meta name="description" content="खगोलः (khagolaḥ) — Interactive 3D Indian Astronomy (Jyotisha Siddhanta) planetarium powered directly by NASA SPICE ephemeris kernels in the browser. Explore Panchanga (Tithi, Vasara, Nakshatra, Yoga, Karana), Rahu/Ketu lunar orbital nodes, 27 Nakshatras, 12 Rashis, and Ayanamsa." />
   <meta name="theme-color" content="#0a1020" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%230b1326'/%3E%3Ccircle cx='24' cy='24' r='17' fill='none' stroke='%23f6b94c' stroke-width='1.8' stroke-opacity='0.7'/%3E%3Cellipse cx='24' cy='24' rx='12' ry='6' transform='rotate(-22 24 24)' fill='none' stroke='%2372c2ff' stroke-width='1.8'/%3E%3Ccircle cx='24' cy='24' r='4.2' fill='%233d8eff'/%3E%3Ccircle cx='39' cy='16' r='3.6' fill='%23ffd269'/%3E%3Ccircle cx='14' cy='28' r='2.5' fill='%23dbeaff'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="fonts/fonts.css" />
@@ -19,7 +19,7 @@
         <div class="loading-moon"></div>
       </div>
       <h2>खगोलः • khagolaḥ</h2>
-      <p id="loading-status">Reading NASA JPL SPICE kernels (<code>de432s.bsp</code> &amp; <code>latest_leapseconds.tls</code>)…</p>
+      <p id="loading-status">Loading NASA SPICE Ephemeris…</p>
       <div class="loading-bar"><div id="loading-progress" class="loading-bar-fill"></div></div>
     </div>
   </div>
@@ -29,7 +29,7 @@
     <div class="drop-card">
       <div class="drop-icon">🛰️</div>
       <h3>Drop NASA SPICE Kernel (<code>.bsp</code>)</h3>
-      <p>Load any JPL SPK Type 2 binary ephemeris file directly in your browser</p>
+      <p>Load a custom NASA SPICE (<code>.bsp</code>) ephemeris file in your browser</p>
     </div>
   </div>
 
@@ -121,7 +121,7 @@
           <button id="btn-hud-collapse" class="hud-close" title="Minimize tip" aria-label="Toggle tip">−</button>
         </div>
         <div id="concept-hud-body" class="concept-hud-body">
-          Real NASA JPL SPICE unit vectors (not to scale). Drag to orbit, pinch/scroll to zoom.
+          Real NASA SPICE unit vectors (not to scale). Drag to orbit, pinch/scroll to zoom.
         </div>
         <div id="ring-legend" class="ring-legend">
           <span class="legend-chip"><i class="legend-swatch gold"></i>Inner (12) — <strong data-deva="राशयः" data-iast="rāśayaḥ">rāśayaḥ</strong></span>
@@ -544,7 +544,7 @@
 
           <!-- SPICE Ephemeris Kernel Inspector -->
           <div class="control-box">
-            <div class="control-title">🛰️ NASA JPL SPICE Ephemeris</div>
+            <div class="control-title">🛰️ NASA SPICE Ephemeris</div>
             <div id="spice-info-text" class="spice-info-text">Loading…</div>
             <div class="spice-actions">
               <button id="btn-preload-full" class="chip-btn">Preload Full 1950–2050 (10.9 MB)</button>
@@ -579,7 +579,7 @@
             <p>
               The Sun is ~390× farther from Earth than the Moon (~150 million km vs. ~384,400 km) and ~400× wider.
               Drawing both to true scale would shrink Earth and the Moon to sub-pixel dots. Instead, this planetarium
-              plots <strong>exact NASA JPL SPICE direction vectors</strong> (from <code>de432s.bsp</code>) onto schematic radii so every celestial angle is true to reality.
+              plots <strong>exact NASA SPICE ephemeris direction vectors</strong> onto schematic radii so every celestial angle is true to reality.
             </p>
           </div>
 
@@ -619,7 +619,7 @@
           <div class="guide-block">
             <h3>Classical Texts &amp; dṛk-gaṇitam Tradition</h3>
             <p>
-              This tool follows the <strong>dṛk-gaṇitam (dṛk-pañcāṅgam)</strong> tradition — preserving classical definitions from traditional <em>jyotiṣam</em> treatises while using modern <strong>NASA JPL SPICE</strong> ephemerides so calculations match the observed sky (<em>dṛk-sāmyam</em>).
+              This tool follows the <strong>dṛk-gaṇitam (dṛk-pañcāṅgam)</strong> tradition — preserving classical definitions from traditional <em>jyotiṣam</em> treatises while using modern <strong>NASA SPICE</strong> ephemerides so calculations match the observed sky (<em>dṛk-sāmyam</em>).
             </p>
             <ul>
               <li><strong><em>sūrya-siddhāntaḥ</em> —</strong> Defines all 5 limbs of pañcāṅgam, rāhuḥ/ketuḥ (<em>pātaḥ</em>) as lunar orbital nodes governing eclipses, <em>yogatārāḥ</em> stars, and Ujjain (<em>avantī</em>) as the prime meridian (<em>madhyarekhā</em>).</li>
@@ -633,8 +633,6 @@
           <div class="guide-block">
             <h3>Mathematical Formulations</h3>
             <div class="math-eq">
-              <div><strong>SPICE Time (DELTET) —</strong> ET − UTC = ΔAT + 32.184 + K·sin(M + EB·sin M)</div>
-              <div><strong>SPK Type 2 Chebyshev —</strong> r(t) = Σ c<sub>k</sub>·T<sub>k</sub>(s), &nbsp; v(t) = (1/R)·Σ c<sub>k</sub>·T′<sub>k</sub>(s)</div>
               <div><strong>ayanāṁśaḥ (Lahiri) —</strong> A(T) = 23°51′40.0″ + (p<sub>A</sub>(T) + Δψ) / 3600</div>
               <div><strong>Sidereal Longitude —</strong> λ<sub>nir</sub> = (λ<sub>say</sub> − A) mod 360°</div>
               <div><strong>tithiḥ (0–29) —</strong> ⌊((λ☽ − λ☉) mod 360°) / 12°⌋ &nbsp;(ayanāṁśaḥ-invariant)</div>
@@ -646,7 +644,7 @@
               <div><strong>WGS-84 Parallax —</strong> r⃗<sub>topo</sub> = r⃗<sub>geo</sub> − R<sub>ecl</sub>(GAST, ε)·r⃗<sub>ECEF</sub>(φ, λ<sub>obs</sub>)</div>
             </div>
             <p class="muted-small" style="margin-top:6px">
-              All positions use <code>kernels/de432s.bsp</code> (1950–2050) with <code>LT+S</code> (converged light-time + <code>stelab</code> stellar aberration) and IAU 1976/1980 precession &amp; nutation, verified to &lt; 0.005″ against official NASA CSPICE N0067.
+              Planetary positions are computed directly from the loaded NASA SPICE ephemeris kernel with apparent light-time &amp; stellar aberration corrections and IAU precession &amp; nutation.
             </p>
           </div>
         </section>

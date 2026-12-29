@@ -62,6 +62,7 @@ const DEFAULT_LABEL_SCALES = {
 const state = {
   spk: null,
   lsk: null,
+  kernelName: 'de432s.bsp',
   engine: null,
   scene: null,
   et: 0,
@@ -159,11 +160,9 @@ async function init() {
 
   try {
     progressEl.style.width = '25%';
-    statusEl.innerHTML = 'Parsing NASA leapseconds kernel (<code>latest_leapseconds.tls</code>)…';
     state.lsk = await SpiceLSK.fromUrl('kernels/latest_leapseconds.tls');
 
     progressEl.style.width = '55%';
-    statusEl.innerHTML = 'Reading DAF/SPK header from <code>kernels/de432s.bsp</code>…';
     state.spk = await SpiceSPK.fromUrl('kernels/de432s.bsp');
     [state.minEt, state.maxEt] = state.spk.getCoverage();
 
@@ -172,7 +171,6 @@ async function init() {
     state.et = clampEt(nowEt);
 
     progressEl.style.width = '82%';
-    statusEl.innerHTML = 'Streaming Chebyshev ephemeris window around current epoch…';
     await state.spk.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY);
 
     // Ensure self-hosted Noto Serif / Devanagari / Noto Sans fonts are ready before rendering 3D canvas labels
@@ -228,12 +226,13 @@ function updateSpiceBadge() {
   const spk = state.spk;
   const kb = (spk.bytesFetched / 1024).toFixed(0);
   const totalMb = (spk.fileSize / (1024 * 1024)).toFixed(1);
-  const modeStr = spk.fullBuffer ? 'Full RAM' : 'HTTP Range';
+  const modeStr = spk.fullBuffer ? 'Full' : 'On-demand';
+  const startStr = state.lsk.etToDate(state.minEt).toISOString().slice(0, 10);
+  const endStr = state.lsk.etToDate(state.maxEt).toISOString().slice(0, 10);
   $('spice-info-text').innerHTML =
-    `Kernel: <strong>${spk.fileMeta.ifn || 'de432s.bsp'}</strong> (${spk.segments.length} SPK Type 2 segments)<br/>` +
-    `Coverage: <strong>1949-12-14 → 2050-01-02</strong><br/>` +
-    `Mode: <strong>${modeStr}</strong> — fetched <strong>${kb} KB</strong> of ${totalMb} MB<br/>` +
-    `Aberration: <strong>LT+S</strong> (Apparent) &amp; <strong>NONE</strong> (Osculating Nodes)`;
+    `Kernel: <strong>${escapeHtml(state.kernelName)}</strong><br/>` +
+    `Coverage: <strong>${startStr} → ${endStr}</strong><br/>` +
+    `Loaded: <strong>${kb} KB</strong> of ${totalMb} MB (${modeStr})`;
   const btn = $('btn-preload-full');
   if (spk.fullBuffer) {
     btn.textContent = 'Full Kernel Loaded ✓';
@@ -1170,6 +1169,7 @@ function bindEvents() {
     if (!file || !file.name.toLowerCase().endsWith('.bsp')) return;
     const buf = await file.arrayBuffer();
     state.spk = SpiceSPK.fromArrayBuffer(buf);
+    state.kernelName = file.name;
     [state.minEt, state.maxEt] = state.spk.getCoverage();
     state.et = clampEt(state.et);
     state.engine = new JyotishaEngine(state.spk, state.lsk);
