@@ -41,6 +41,7 @@
       computeYogataraEcliptic,
       projectEclipticToRim,
     } from '../js/jyotisha-engine.js';
+    import { NAKSHATRA_ASTERISM_STARS, NAKSHATRA_ASTERISMS } from '../js/nakshatra-asterisms.js';
 
     const SEC_PER_JULIAN_YEAR = 365.25 * 86400;
     const R_NAK_OUT = 7.82;
@@ -71,6 +72,29 @@
         `${NAKSHATRAS.length} stars, ${hips.size} unique HIPs`,
         allFieldsOk && NAKSHATRAS.length === 27 && hips.size === 27 ? 'EXACT' : 'INVALID',
         allFieldsOk && NAKSHATRAS.length === 27 && hips.size === 27
+      );
+
+      const astStarEntries = Object.values(NAKSHATRA_ASTERISM_STARS);
+      const astStarsValid = astStarEntries.every((s) =>
+        Number.isInteger(s.hip) && s.hip > 0 &&
+        Number.isFinite(s.raDeg) && s.raDeg >= 0 && s.raDeg < 360 &&
+        Number.isFinite(s.decDeg) && s.decDeg >= -90 && s.decDeg <= 90 &&
+        Number.isFinite(s.pmRaMas) && Number.isFinite(s.pmDecMas) &&
+        Number.isFinite(s.mag) && validSp.has(s.sp)
+      );
+      const astLinksValid = NAKSHATRA_ASTERISMS.length === 27 && NAKSHATRA_ASTERISMS.every((a, i) => {
+        if (a.nakIndex !== i) return false;
+        if (!a.edges.length) return true; // solitary jewel stars: ārdrā, citrā, svātī
+        const verts = new Set(a.edges.flat());
+        return verts.has(NAKSHATRAS[i].hip) && [...verts].every((h) => Boolean(NAKSHATRA_ASTERISM_STARS[h]));
+      });
+      add(
+        'Asterism Integrity',
+        '27 classical nakṣatram star groups anchored on yogatārā HIPs',
+        '27 groups, all vertices valid & yogatārā-linked',
+        `${NAKSHATRA_ASTERISMS.length} groups, ${astStarEntries.length} Hipparcos stars`,
+        astStarsValid && astLinksValid ? 'EXACT' : 'INVALID',
+        astStarsValid && astLinksValid
       );
 
       // -----------------------------------------------------------------------

@@ -28,7 +28,7 @@ Three automated browser verification suites validate the SPICE kernel math, end-
      - **Exact matches** on all Vāsaraḥ, Tithiḥ, Nakṣatram, Yogaḥ, Karaṇam, and Rāśiḥ names; sunrise/sunset within `< 1.2 min` (Delhi within `12 s`), Makarasaṅkrāntiḥ within `1 s` (`-0.02 min`), and all Pañcāṅgam boundary times within `~0.4–1.6 min` (`24/24 PASS`).
 3. **Hipparcos *yogatārāḥ* Astrometry, Proper Motion & 3D Rim Projection**
    - Open **http://127.0.0.1:8090/tests/verify-stars.html**
-   - Validates all 27 Hipparcos junction stars (`19/19 PASS`): catalog integrity, Spica (*citrā*) Lahiri `180°00′` anchor across 1956–2026, J2000 ecliptic benchmarks (`< 0.25″`), 100-year proper-motion propagation (`< 0.01″`), 50-year precession vs. sidereal stability, and exact 3D cylindrical rim projection (`< 10⁻¹²`).
+   - Validates all 27 Hipparcos *yogatārāḥ* & classical *nakṣatram* star groups (`20/20 PASS`): catalog & asterism integrity (97 Hipparcos stars), Spica (*citrā*) Lahiri `180°00′` anchor across 1956–2026, J2000 ecliptic benchmarks (`< 0.25″`), 100-year proper-motion propagation (`< 0.01″`), 50-year precession vs. sidereal stability, and exact 3D cylindrical rim projection (`< 10⁻¹²`).
 
 See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the full benchmark tables and verification details.
 
@@ -46,7 +46,7 @@ See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the f
   - Computes instantaneous osculating nodes directly from SPICE geocentric state vectors (`ĥ_ecl × ĥ_moon`), displaying true lunar inclination (~5.14° with adjustable visual exaggeration), eclipse alignment detection (*Sūryagrahaṇam / Candragrahaṇam*), and 18.61-year retrograde nodal regression.
 - **27 Nakṣatrāṇi, 12 Rāśayaḥ, Real Yogatārāḥ Stars & Ayanāṁśaḥ Comparison**
   - Interactive 3D celestial sphere ring with live Ayanāṁśaḥ switching (**Lahiri / Citrapakṣaḥ**, **B. V. Raman**, **Fagan–Bradley**, and **Tropical Sāyanam 0°**) showing the ~24.2° precession arc against the Vernal Equinox.
-  - Plots all **27 real *yogatārāḥ* junction stars** from the **ESA Hipparcos Catalogue** (`I/311/hip2` & `I/239/hip_main`) with epoch proper motion and precession, magnitude-scaled and spectral-colored (`O/B/A/F/G/K/M`), anchored to the outer *nakṣatram* rim with 3D ecliptic latitude drop-lines and active star highlighting.
+  - Plots all **27 real *yogatārāḥ* junction stars** and their **classical Vedic *nakṣatram* star groups** (97 stars from the **ESA Hipparcos Catalogue** `I/311/hip2` & `I/239/hip_main`, e.g., *kṛttikā*, *rohiṇī*, *hastaḥ*, *mūlam*, *śravaṇaḥ*, *dhaniṣṭhā*) with epoch proper motion and precession, anchored along the outer *nakṣatram* rim with 3D ecliptic latitude drop-lines and active Sun/Moon asterism highlighting.
 - **Desktop & Mobile Responsive**
   - Interactive Three.js WebGL planetarium (orbit/pinch-zoom, top-down/3D/edge-on camera presets) with a collapsible desktop inspector, expandable mobile bottom sheet, DST-aware IANA timezones, sunrise-anchored *Udaya-Tithiḥ*, WGS-84 topocentric parallax, and manual or auto-polled location.
 

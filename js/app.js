@@ -582,6 +582,13 @@ function setLabelsVisibleUI(visible) {
   if ($('chk-labels-panel')) $('chk-labels-panel').checked = show;
 }
 
+function setNakAsterismsVisibleUI(visible) {
+  const show = Boolean(visible);
+  if (state.scene) state.scene.setNakAsterismsVisible(show);
+  if ($('chk-nak-stars-pop')) $('chk-nak-stars-pop').checked = show;
+  if ($('chk-nak-stars-panel')) $('chk-nak-stars-panel').checked = show;
+}
+
 function applyScriptMode(mode, rerender = true) {
   state.scriptMode = mode === 'deva' ? 'deva' : 'iast';
   try {
@@ -967,6 +974,8 @@ function bindEvents() {
 
   $('chk-labels-pop')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
   $('chk-labels-panel')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
+  $('chk-nak-stars-pop')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
+  $('chk-nak-stars-panel')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
   $('label-size-pop')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
   $('label-size-panel')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
 

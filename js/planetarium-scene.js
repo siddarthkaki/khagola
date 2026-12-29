@@ -22,6 +22,7 @@ import {
   DEG2RAD, RASHIS, NAKSHATRAS, mod360,
   computeYogataraEcliptic, projectEclipticToRim,
 } from './jyotisha-engine.js';
+import { NAKSHATRA_ASTERISM_STARS, NAKSHATRA_ASTERISMS } from './nakshatra-asterisms.js';
 
 const R_EARTH = 0.54;
 const R_MOON  = 2.85;
@@ -30,7 +31,7 @@ const R_RASHI_IN  = 5.92;
 const R_RASHI_OUT = 6.62;
 const R_NAK_IN    = 6.96;
 const R_NAK_OUT   = 7.82;
-const R_YOGATARA  = R_NAK_OUT; // Cylindrical anchor radius: every drop-line lands right on the outer nakṣatram rim
+const R_YOGATARA  = R_NAK_OUT; // Cylindrical anchor radius: yogatārāḥ & nakṣatram star groups share the outer rim
 
 /**
  * Convert True Ecliptic of Date vector [x, y, z] -> Three.js Vector3 (x, z, -y).
@@ -470,11 +471,13 @@ export class PlanetariumScene {
     this.showLabels = true;
     this.showNakshatras = true;
     this.showLunarPlane = true;
+    this.showNakAsterisms = true;
 
     this.cameraTargetGoal = null;
     this.cameraPosGoal = null;
     this.lastOrbitSampleEt = null;
     this.lastYogataraEt = null;
+    this.lastNakAsterismEt = null;
     this.activeYogataraIdx = -1;
 
     this._initRenderer();
@@ -485,6 +488,7 @@ export class PlanetariumScene {
     this._initEclipticPlane();
     this._initZodiacRings();
     this._initYogataras();
+    this._initNakshatraAsterisms();
     this._initSunAndMoon();
     this._initNodes();
     this._initConceptOverlays();
@@ -935,6 +939,99 @@ export class PlanetariumScene {
       scale: 0.76,
     });
     this.yogataraGroup.add(this.activeYogataraLabel);
+  }
+
+  _initNakshatraAsterisms() {
+    // 27 classical Vedic / Sūryasiddhānta nakṣatram star groups (asterisms) from ESA Hipparcos
+    // Projected onto the same R_YOGATARA (= R_NAK_OUT) cylindrical anchor surface so every
+    // multi-star asterism connects directly to its own yogatārā star without duplicate dots!
+    this.nakAsterismGroup = new THREE.Group();
+    this.nakAsterismGroup.visible = this.showNakAsterisms;
+    this.scene.add(this.nakAsterismGroup);
+
+    const spRgb = {
+      O: [0.68, 0.84, 1.00],
+      B: [0.76, 0.88, 1.00],
+      A: [0.94, 0.97, 1.00],
+      F: [1.00, 0.97, 0.88],
+      G: [1.00, 0.92, 0.72],
+      K: [1.00, 0.82, 0.56],
+      M: [1.00, 0.68, 0.48],
+    };
+
+    const starDotTex = createGlowTexture(
+      'rgba(255,255,255,1)',
+      'rgba(210,238,255,0.48)',
+      'rgba(140,210,255,0)'
+    );
+
+    const yogataraHips = new Set(NAKSHATRAS.map((n) => n.hip));
+
+    this.nakAsterismItems = NAKSHATRA_ASTERISMS.map((a) => {
+      if (!a.edges.length) {
+        return { nakIndex: a.nakIndex, edges: [], companionHips: [] };
+      }
+
+      const edgePositions = new Float32Array(a.edges.length * 2 * 3);
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(edgePositions, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0x62b8e8,
+        transparent: true,
+        opacity: 0.20,
+        depthWrite: false,
+      });
+      const lineSegments = new THREE.LineSegments(lineGeo, lineMat);
+      this.nakAsterismGroup.add(lineSegments);
+
+      // Only render pinpoint dots for non-yogatārā companion stars (yogatārā already has its own star mesh + halo)
+      const companionHips = [...new Set(a.edges.flat())].filter((hip) => !yogataraHips.has(hip));
+      const starPositions = new Float32Array(companionHips.length * 3);
+      const starColors = new Float32Array(companionHips.length * 3);
+      companionHips.forEach((hip, i) => {
+        const s = NAKSHATRA_ASTERISM_STARS[hip];
+        const rgb = spRgb[s?.sp] || spRgb.A;
+        const mag = s ? s.mag : 4.2;
+        const bright = Math.max(0.45, Math.min(1.0, (5.8 - mag) / 4.6));
+        starColors[i * 3]     = rgb[0] * bright;
+        starColors[i * 3 + 1] = rgb[1] * bright;
+        starColors[i * 3 + 2] = rgb[2] * bright;
+      });
+      const ptsGeo = new THREE.BufferGeometry();
+      ptsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      ptsGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
+      const ptsMat = new THREE.PointsMaterial({
+        size: 0.22,
+        map: starDotTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        sizeAttenuation: true,
+      });
+      const points = new THREE.Points(ptsGeo, ptsMat);
+      this.nakAsterismGroup.add(points);
+
+      return {
+        nakIndex: a.nakIndex,
+        edges: a.edges,
+        companionHips,
+        lineGeo,
+        lineMat,
+        edgePositions,
+        ptsGeo,
+        ptsMat,
+        starPositions,
+      };
+    });
+  }
+
+  setNakAsterismsVisible(visible) {
+    this.showNakAsterisms = Boolean(visible);
+    if (this.nakAsterismGroup) {
+      this.nakAsterismGroup.visible = this.showNakAsterisms;
+    }
   }
 
   _initSunAndMoon() {
@@ -1432,6 +1529,66 @@ export class PlanetariumScene {
         this.activeYogataraLabel.position.copy(activeItem.pos).add(new THREE.Vector3(0, 0.34, 0));
         this.activeYogataraLabel.visible = this.showLabels;
       }
+    }
+
+    // 6c. 27 Classical Nakṣatram Star Groups (Asterisms connected directly through each yogatārā!)
+    if (this.nakAsterismItems && snap.eop) {
+      const activeSunNak = snap.sun.nakshatra ? snap.sun.nakshatra.index : -1;
+      if (this.lastNakAsterismEt === null || Math.abs(snap.et - this.lastNakAsterismEt) > 86400 * 10) {
+        const posByHip = new Map();
+        for (const hipKey of Object.keys(NAKSHATRA_ASTERISM_STARS)) {
+          const star = NAKSHATRA_ASTERISM_STARS[hipKey];
+          const f = computeYogataraEcliptic(star, snap.et, snap.eop);
+          posByHip.set(star.hip, projectEclipticToRim(f.ecl, R_YOGATARA));
+        }
+
+        this.nakAsterismItems.forEach((item) => {
+          if (!item.edges.length) return;
+          let k = 0;
+          for (const [hipA, hipB] of item.edges) {
+            const pA = posByHip.get(hipA);
+            const pB = posByHip.get(hipB);
+            if (!pA || !pB) continue;
+            item.edgePositions[k++] = pA[0];
+            item.edgePositions[k++] = pA[1];
+            item.edgePositions[k++] = pA[2];
+            item.edgePositions[k++] = pB[0];
+            item.edgePositions[k++] = pB[1];
+            item.edgePositions[k++] = pB[2];
+          }
+          item.lineGeo.attributes.position.needsUpdate = true;
+
+          let j = 0;
+          for (const hip of item.companionHips) {
+            const p = posByHip.get(hip);
+            if (!p) continue;
+            item.starPositions[j++] = p[0];
+            item.starPositions[j++] = p[1];
+            item.starPositions[j++] = p[2];
+          }
+          item.ptsGeo.attributes.position.needsUpdate = true;
+        });
+        this.lastNakAsterismEt = snap.et;
+      }
+
+      this.nakAsterismItems.forEach((item) => {
+        if (!item.edges.length) return;
+        const isMoon = item.nakIndex === activeMoonNak;
+        const isSun = item.nakIndex === activeSunNak;
+        if (isMoon) {
+          item.lineMat.color.setHex(0x6cf2ff);
+          item.lineMat.opacity = emphasizeRings ? 0.82 : 0.68;
+          item.ptsMat.opacity = 0.98;
+        } else if (isSun) {
+          item.lineMat.color.setHex(0xffd670);
+          item.lineMat.opacity = emphasizeRings ? 0.68 : 0.52;
+          item.ptsMat.opacity = 0.92;
+        } else {
+          item.lineMat.color.setHex(0x62b8e8);
+          item.lineMat.opacity = emphasizeRings ? 0.30 : 0.19;
+          item.ptsMat.opacity = emphasizeRings ? 0.72 : 0.55;
+        }
+      });
     }
 
     // 7. Projection rays: Moon -> Outer Cyan Nakshatra Ring, Sun -> Inner Gold Rashi Ring

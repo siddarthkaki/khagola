@@ -141,7 +141,7 @@ $$
 
 ### 4.4 *yogatārāḥ* (योगताराः) — Hipparcos Junction Stars & 3D Projection
 
-All 27 traditional *yogatārāḥ* junction stars are stored in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) using official **ESA Hipparcos Catalogue** data (cross-verified against `IV/27A/catalog`):
+All 27 traditional *yogatārāḥ* junction stars ([`js/jyotisha-engine.js`](js/jyotisha-engine.js)) and their classical Vedic *nakṣatram* companion star groups (97 unique stars in [`js/nakshatra-asterisms.js`](js/nakshatra-asterisms.js) — e.g., *kṛttikā*'s Pleiades, *rohiṇī*'s 5-star chariot V, *hastaḥ*'s 5-star Corvus palm, *mūlam*'s 9-star tail, *śravaṇaḥ*'s 3-star line, *dhaniṣṭhā*'s 5-star drum, with solitary jewel stars *ārdrā*, *citrā*, and *svātī* standing alone) use official **ESA Hipparcos Catalogue** data (cross-verified against `IV/27A/catalog`):
 
 - **Astrometry & Proper Motions:** `HIP` identifiers, ICRS coordinates propagated from epoch J1991.25 to J2000.0 ($\alpha _ 0, \delta _ 0$), and proper motions ($\mu _ {\alpha\ast} = \mu _ \alpha \cos\delta _ 0$, $\mu _ \delta$ in $\mathrm{mas/yr}$) from the **Hipparcos New Reduction** (`I/311/hip2`, van Leeuwen 2007).
 - **Photometry & Spectral Class:** Johnson visual magnitudes ($V$) and spectral classes (`O/B/A/F/G/K/M`) from the **ESA Hipparcos Main Catalogue** (`I/239/hip_main`, 1997).
@@ -309,8 +309,8 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 
 ### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion & 3D Projection
 
-- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` in [`js/jyotisha-engine.js`](js/jyotisha-engine.js) across 19 automated checks (`19/19 PASS`):
-  - **Catalog integrity:** All 27 entries present with unique valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, and valid spectral classes.
+- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `NAKSHATRA_ASTERISMS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` across 20 automated checks (`20/20 PASS`):
+  - **Catalog & asterism integrity:** All 27 *yogatārāḥ* entries and 27 classical *nakṣatram* star groups (97 unique Hipparcos stars) present with valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, valid spectral classes, and every multi-star asterism anchored on its exact *yogatārā* `HIP` ID.
   - ***citrapakṣaḥ* anchor:** Spica (`HIP 65474`) Lahiri sidereal longitude within `< 2'` of $180^\circ 00'$ at 1956-03-21 (ICRC baseline), J2000.0, and 2026.
   - **J2000 ecliptic benchmarks:** 6 landmark stars (Aldebaran, Regulus, Spica, Arcturus, Antares, Altair) matching reference J2000 mean ecliptic $(\lambda, \beta)$ to `< 0.25''`.
   - **Proper motion (+100 yr):** Arcturus, Altair, and Pollux matching Hipparcos `I/311/hip2` proper-motion shifts to `< 0.01''`.

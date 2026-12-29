@@ -109,6 +109,13 @@
             <button type="button" class="chip-btn" data-label-reset title="Reset to default for active script">Default</button>
             <button type="button" class="chip-btn" data-label-step="0.1" title="Larger 3D labels">A+</button>
           </div>
+          <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+            <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
+            <label class="toggle-check">
+              <input id="chk-nak-stars-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
         </div>
       </div>
       <button id="btn-open-glossary" class="icon-btn" title="Glossary — look up jyotiṣa-siddhāntaḥ terms" aria-label="Open searchable glossary">?</button>
@@ -516,6 +523,13 @@
               <button type="button" class="chip-btn" data-label-step="0.1">A+</button>
             </div>
             <div class="muted-small">Defaults — IAST 100%, देव 125% (saved separately per script).</div>
+            <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+              <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
+              <label class="toggle-check">
+                <input id="chk-nak-stars-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
           </div>
 
           <!-- Observer Location (for Sunrise Vāsaraḥ, Udaya-Tithiḥ & Topocentric Parallax) -->
@@ -616,7 +630,7 @@
           <div class="guide-block">
             <h3>yogatārāḥ (योगताराः) — Junction Stars</h3>
             <p>
-              The 27 stars along the outer nakṣatram rim are the real <strong>yogatārāḥ</strong> junction stars from the <strong>ESA Hipparcos Catalogue</strong>, plotted at their true ecliptic longitudes and latitudes with proper motion and precession applied for the selected date.
+              The 27 anchor stars along the outer nakṣatram rim are the real <strong>yogatārāḥ</strong> junction stars from the <strong>ESA Hipparcos Catalogue</strong>, plotted at their true ecliptic longitudes and latitudes with proper motion and precession applied for the selected date. Each multi-star nakṣatram is joined to its classical Vedic star group (97 Hipparcos stars total — e.g., kṛttikā’s Pleiades, rohiṇī’s chariot V, hastaḥ’s 5-star palm, śravaṇaḥ’s three footsteps, dhaniṣṭhā’s drum, and mūlam’s tail; solitary jewel stars ārdrā, citrā, and svātī stand alone), toggleable under <strong>Aa</strong>.
             </p>
             <p>
               Because the nakṣatram ring divides the ecliptic into 27 <em>equal</em> <code>13°20′</code> arcs while physical stars are unevenly spaced, a few stars project outside their namesake sector — for example, svātī’s star <strong>Arcturus</strong> (180.4° sidereal, +30.7° north) lands inside citrā’s arc beside Spica, and jyeṣṭhā’s <strong>Antares</strong> (225.9°) sits just inside anurādhā’s arc.
