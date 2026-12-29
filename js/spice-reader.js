@@ -1,5 +1,5 @@
 /**
- * Browser-Native NASA JPL SPICE Kernel Reader (DAF / SPK Type 2 + LSK .tls)
+ * Browser-Native NASA SPICE Kernel Reader (DAF / SPK Type 2, Binary PCK Type 2 & LSK .tls)
  *
  * Directly parses authentic NASA NAIF SPICE kernels in the browser with zero
  * backend and zero external dependencies:
@@ -7,6 +7,10 @@
  *   - Ephemeris Kernel (.bsp): parses DAF/SPK Type 2 Chebyshev segments
  *     (supports HTTP Byte-Range lazy paging for ~150 KB startup on mobile
  *      as well as full ArrayBuffer / user-dropped .bsp kernels).
+ *   - Binary Earth Orientation PCK (.bpc): parses DAF/PCK Type 2 Chebyshev Euler
+ *     angles (φ, δ, W) for high-precision J2000 <-> ITRF93 transformations
+ *     (IAU precession + nutation + measured IERS UT1-UTC & polar motion),
+ *     also with HTTP Byte-Range lazy paging.
  *
  * Implements state-vector chaining (spkezr) with geometric ('NONE'),
  * converged Newtonian light-time ('LT'), and stellar aberration ('LT+S').
@@ -685,5 +689,415 @@ export class SpiceSPK {
     }
 
     return { state: [rx, ry, rz, vx, vy, vz], lt };
+  }
+}
+
+// J2000 Mean Obliquity of the Ecliptic (IAU 1976 / NAIF ECLIPJ2000 = frame 17)
+const EPS_J2000_RAD = (84381.448 / 3600) * (Math.PI / 180);
+const COS_EPS_J2000 = Math.cos(EPS_J2000_RAD);
+const SIN_EPS_J2000 = Math.sin(EPS_J2000_RAD);
+
+/**
+ * Browser-Native SPICE DAF/PCK Type 2 Binary Kernel Reader (e.g. earth_latest_high_prec.bpc).
+ * Streams Chebyshev Euler-angle records via HTTP Byte-Range requests and computes exact
+ * J2000 <-> ITRF93 rotation matrices (including IERS UT1-UTC, polar motion, precession & nutation).
+ */
+export class SpicePCK {
+  constructor() {
+    this.url = null;
+    this.fullBuffer = null;
+    this.rangeSupported = false;
+    this.littleEndian = true;
+    this.fileSize = 0;
+    this.fileMeta = {};
+    this.segments = []; // Array<PCKSegment>
+    this.pageRecords = 128; // ~128 days (~66 KB) per HTTP Range page
+    this.pageCache = new Map();
+    this.inFlightPages = new Map();
+    this.bytesFetched = 0;
+  }
+
+  static async fromUrl(url) {
+    const pck = new SpicePCK();
+    pck.url = url;
+
+    const hdrRes = await fetch(url, { headers: { Range: 'bytes=0-1023' } });
+    if (hdrRes.status === 206) {
+      pck.rangeSupported = true;
+      const cr = hdrRes.headers.get('Content-Range');
+      if (cr) {
+        const m = cr.match(/\/(\d+)$/);
+        if (m) pck.fileSize = parseInt(m[1], 10);
+      }
+      const hdrBuf = await hdrRes.arrayBuffer();
+      pck.bytesFetched += hdrBuf.byteLength;
+      pck._parseFileRecord(hdrBuf);
+      await pck._readSummaryChainRange();
+      await pck.loadAllSegmentMeta();
+      return pck;
+    }
+
+    if (!hdrRes.ok) {
+      throw new Error(`Failed to fetch SPICE PCK kernel (${hdrRes.status}): ${url}`);
+    }
+
+    const fullBuf = await hdrRes.arrayBuffer();
+    pck.bytesFetched = fullBuf.byteLength;
+    pck.fileSize = fullBuf.byteLength;
+    pck._loadFromBuffer(fullBuf);
+    return pck;
+  }
+
+  static fromArrayBuffer(buffer) {
+    const pck = new SpicePCK();
+    pck.fileSize = buffer.byteLength;
+    pck.bytesFetched = buffer.byteLength;
+    pck._loadFromBuffer(buffer);
+    return pck;
+  }
+
+  _loadFromBuffer(buffer) {
+    this.fullBuffer = buffer;
+    this.rangeSupported = false;
+    this._parseFileRecord(buffer.slice(0, 1024));
+    this._readSummaryChainBuffer();
+    for (const seg of this.segments) {
+      if (seg.type === 2) {
+        const offsetBytes = (seg.end - 4) * 8;
+        this._parseType2Trailer(seg, new DataView(this.fullBuffer, offsetBytes, 32));
+      }
+    }
+  }
+
+  _parseFileRecord(hdrBuf) {
+    const bytes = new Uint8Array(hdrBuf);
+    const ascii = (start, len) => {
+      let s = '';
+      for (let i = start; i < start + len; i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    };
+
+    const locidw = ascii(0, 8);
+    if (!locidw.startsWith('DAF/PCK')) {
+      throw new Error(`Unsupported SPICE PCK header: "${locidw}" (expected DAF/PCK)`);
+    }
+
+    const locfmt = ascii(88, 8).trim();
+    this.littleEndian = locfmt !== 'BIG-IEEE';
+
+    const dv = new DataView(hdrBuf);
+    const nd = dv.getInt32(8, this.littleEndian);
+    const ni = dv.getInt32(12, this.littleEndian);
+    const ifn = ascii(16, 60).trim();
+    const fward = dv.getInt32(76, this.littleEndian);
+    const bward = dv.getInt32(80, this.littleEndian);
+    const free = dv.getInt32(84, this.littleEndian);
+
+    if (nd !== 2 || ni !== 5) {
+      throw new Error(`Unexpected PCK summary dimensions: ND=${nd}, NI=${ni}`);
+    }
+
+    this.fileMeta = { locidw: locidw.trim(), nd, ni, ifn, fward, bward, free, locfmt: locfmt || 'LTL-IEEE' };
+  }
+
+  async _fetchRange(startByte, endByte) {
+    const res = await fetch(this.url, {
+      headers: { Range: `bytes=${startByte}-${endByte}` },
+    });
+    if (res.status !== 206 && res.status !== 200) {
+      throw new Error(`HTTP Range fetch failed (${res.status}) for PCK bytes ${startByte}-${endByte}`);
+    }
+    const buf = await res.arrayBuffer();
+    this.bytesFetched += buf.byteLength;
+    if (res.status === 200) {
+      this.fullBuffer = buf;
+      this.rangeSupported = false;
+      return buf.slice(startByte, endByte + 1);
+    }
+    return buf;
+  }
+
+  _parseSummaryRecord(buf) {
+    const dv = new DataView(buf);
+    const le = this.littleEndian;
+    const nextRec = Math.trunc(dv.getFloat64(0, le));
+    const nsum = Math.trunc(dv.getFloat64(16, le));
+    let off = 24;
+    // DAF summary stride: (ND + ceil(NI / 2)) * 8 = (2 + 3) * 8 = 40 bytes
+    const step = (this.fileMeta.nd + Math.ceil(this.fileMeta.ni / 2)) * 8;
+
+    for (let i = 0; i < nsum; i++) {
+      const t0 = dv.getFloat64(off, le);
+      const t1 = dv.getFloat64(off + 8, le);
+      const body = dv.getInt32(off + 16, le);
+      const frame = dv.getInt32(off + 20, le);
+      const type = dv.getInt32(off + 24, le);
+      const beg = dv.getInt32(off + 28, le);
+      const end = dv.getInt32(off + 32, le);
+      off += step;
+
+      this.segments.push({
+        index: this.segments.length,
+        body,
+        frame,
+        type,
+        beg,
+        end,
+        t0,
+        t1,
+        metaLoaded: false,
+        init: 0,
+        intlen: 0,
+        rsize: 0,
+        n: 0,
+        ncoeff: 0,
+      });
+    }
+    return nextRec;
+  }
+
+  async _readSummaryChainRange() {
+    let rec = this.fileMeta.fward;
+    while (rec > 0) {
+      const start = (rec - 1) * 1024;
+      const buf = await this._fetchRange(start, start + 1023);
+      rec = this._parseSummaryRecord(buf);
+    }
+  }
+
+  _readSummaryChainBuffer() {
+    let rec = this.fileMeta.fward;
+    while (rec > 0) {
+      const start = (rec - 1) * 1024;
+      rec = this._parseSummaryRecord(this.fullBuffer.slice(start, start + 1024));
+    }
+  }
+
+  _parseType2Trailer(seg, dv) {
+    const le = this.littleEndian;
+    seg.init = dv.getFloat64(0, le);
+    seg.intlen = dv.getFloat64(8, le);
+    seg.rsize = Math.trunc(dv.getFloat64(16, le));
+    seg.n = Math.trunc(dv.getFloat64(24, le));
+    seg.ncoeff = Math.trunc((seg.rsize - 2) / 3);
+    seg.metaLoaded = true;
+  }
+
+  async loadAllSegmentMeta() {
+    if (this.fullBuffer) return;
+    const tasks = [];
+    for (const seg of this.segments) {
+      if (seg.metaLoaded || seg.type !== 2) continue;
+      const startByte = (seg.end - 4) * 8;
+      tasks.push(
+        this._fetchRange(startByte, startByte + 31).then((buf) => {
+          this._parseType2Trailer(seg, new DataView(buf));
+        })
+      );
+    }
+    await Promise.all(tasks);
+  }
+
+  _findSegment(et, bodyId = 3000) {
+    // NAIF priority: later segments override earlier ones
+    for (let i = this.segments.length - 1; i >= 0; i--) {
+      const seg = this.segments[i];
+      if (seg.body === bodyId && seg.type === 2 && et >= seg.t0 && et <= seg.t1) {
+        return seg;
+      }
+    }
+    return null;
+  }
+
+  getCoverage(bodyId = 3000) {
+    const matching = this.segments.filter((s) => s.body === bodyId && s.type === 2);
+    if (!matching.length) return null;
+    const minEt = Math.min(...matching.map((s) => s.t0));
+    const maxEt = Math.max(...matching.map((s) => s.t1));
+    return [minEt, maxEt];
+  }
+
+  covers(et, bodyId = 3000) {
+    return this._findSegment(et, bodyId) !== null;
+  }
+
+  async ensureWindow(etStart, etEnd, bodyId = 3000) {
+    if (this.fullBuffer) return;
+    const promises = [];
+    for (const seg of this.segments) {
+      if (seg.body !== bodyId || seg.type !== 2 || !seg.metaLoaded) continue;
+      if (etEnd < seg.t0 || etStart > seg.t1) continue;
+
+      const c0 = Math.max(seg.t0, etStart);
+      const c1 = Math.min(seg.t1, etEnd);
+      const r0 = Math.max(0, Math.min(seg.n - 1, Math.floor((c0 - seg.init) / seg.intlen)));
+      const r1 = Math.max(0, Math.min(seg.n - 1, Math.floor((c1 - seg.init) / seg.intlen)));
+      const p0 = Math.floor(r0 / this.pageRecords);
+      const p1 = Math.floor(r1 / this.pageRecords);
+
+      for (let p = p0; p <= p1; p++) {
+        const key = `${seg.index}:${p}`;
+        if (this.pageCache.has(key)) continue;
+        if (this.inFlightPages.has(key)) {
+          promises.push(this.inFlightPages.get(key));
+          continue;
+        }
+        const recStart = p * this.pageRecords;
+        const recCount = Math.min(this.pageRecords, seg.n - recStart);
+        const startByte = ((seg.beg - 1) + recStart * seg.rsize) * 8;
+        const endByte = startByte + recCount * seg.rsize * 8 - 1;
+
+        const prom = this._fetchRange(startByte, endByte).then((buf) => {
+          this.pageCache.set(key, this._toFloat64Array(buf));
+          this.inFlightPages.delete(key);
+        }).catch((err) => {
+          this.inFlightPages.delete(key);
+          throw err;
+        });
+
+        this.inFlightPages.set(key, prom);
+        promises.push(prom);
+      }
+    }
+    if (promises.length) await Promise.all(promises);
+  }
+
+  isCached(et, bodyId = 3000) {
+    const seg = this._findSegment(et, bodyId);
+    if (!seg || !seg.metaLoaded) return false;
+    if (this.fullBuffer) return true;
+    const r = Math.max(0, Math.min(seg.n - 1, Math.floor((et - seg.init) / seg.intlen)));
+    const p = Math.floor(r / this.pageRecords);
+    return this.pageCache.has(`${seg.index}:${p}`);
+  }
+
+  async preloadFull() {
+    if (this.fullBuffer || !this.url) return;
+    const res = await fetch(this.url);
+    if (!res.ok) throw new Error(`Failed to preload PCK kernel (${res.status})`);
+    const buf = await res.arrayBuffer();
+    this.bytesFetched = buf.byteLength;
+    this.fileSize = buf.byteLength;
+    this.pageCache.clear();
+    this._loadFromBuffer(buf);
+  }
+
+  _toFloat64Array(buf) {
+    if (this.littleEndian) return new Float64Array(buf);
+    const dv = new DataView(buf);
+    const n = buf.byteLength / 8;
+    const out = new Float64Array(n);
+    for (let i = 0; i < n; i++) out[i] = dv.getFloat64(i * 8, false);
+    return out;
+  }
+
+  /**
+   * Evaluate PCK Type 2 Chebyshev Euler angles (phi, delta, w in radians) at ET.
+   * Returns null if ET is outside coverage or not yet paged in.
+   */
+  evalEulerAngles(et, bodyId = 3000) {
+    const seg = this._findSegment(et, bodyId);
+    if (!seg || !seg.metaLoaded) return null;
+
+    let r = Math.floor((et - seg.init) / seg.intlen);
+    if (r < 0) r = 0;
+    else if (r >= seg.n) r = seg.n - 1;
+
+    let data;
+    let base;
+    if (this.fullBuffer) {
+      const startByte = ((seg.beg - 1) + r * seg.rsize) * 8;
+      if (this.littleEndian) {
+        data = new Float64Array(this.fullBuffer, startByte, seg.rsize);
+      } else {
+        const dv = new DataView(this.fullBuffer, startByte, seg.rsize * 8);
+        data = new Float64Array(seg.rsize);
+        for (let i = 0; i < seg.rsize; i++) data[i] = dv.getFloat64(i * 8, false);
+      }
+      base = 0;
+    } else {
+      const p = Math.floor(r / this.pageRecords);
+      data = this.pageCache.get(`${seg.index}:${p}`);
+      if (!data) return null;
+      base = (r - p * this.pageRecords) * seg.rsize;
+    }
+
+    const mid = data[base];
+    const radius = data[base + 1];
+    const ncoeff = seg.ncoeff;
+    const s = (et - mid) / radius;
+    const twoS = 2.0 * s;
+
+    const offPhi = base + 2;
+    const offDelta = offPhi + ncoeff;
+    const offW = offDelta + ncoeff;
+
+    let tPrev2 = 1.0;
+    let tPrev1 = s;
+    let phi = data[offPhi] * tPrev2;
+    let delta = data[offDelta] * tPrev2;
+    let w = data[offW] * tPrev2;
+
+    if (ncoeff > 1) {
+      phi += data[offPhi + 1] * tPrev1;
+      delta += data[offDelta + 1] * tPrev1;
+      w += data[offW + 1] * tPrev1;
+    }
+
+    for (let k = 2; k < ncoeff; k++) {
+      const tk = twoS * tPrev1 - tPrev2;
+      phi += data[offPhi + k] * tk;
+      delta += data[offDelta + k] * tk;
+      w += data[offW + k] * tk;
+      tPrev2 = tPrev1;
+      tPrev1 = tk;
+    }
+
+    return { phi, delta, w, frame: seg.frame };
+  }
+
+  /**
+   * Compute 3x3 rotation matrix transforming J2000 Equatorial vectors -> ITRF93 (Earth-fixed).
+   * Matches NAIF CSPICE pxform_c("J2000", "ITRF93", et, mat).
+   * Returns null if ET is outside kernel coverage or not yet cached.
+   */
+  pxformJ2000ToITRF93(et) {
+    const ang = this.evalEulerAngles(et, 3000);
+    if (!ang) return null;
+
+    const cw = Math.cos(ang.w), sw = Math.sin(ang.w);
+    const cd = Math.cos(ang.delta), sd = Math.sin(ang.delta);
+    const cp = Math.cos(ang.phi), sp = Math.sin(ang.phi);
+
+    // SPICE TIPM = [w]_3 * [delta]_1 * [phi]_3 (base frame -> ITRF93)
+    const m00 = cw * cp - sw * cd * sp;
+    const m01 = cw * sp + sw * cd * cp;
+    const m02 = sw * sd;
+
+    const m10 = -sw * cp - cw * cd * sp;
+    const m11 = -sw * sp + cw * cd * cp;
+    const m12 = cw * sd;
+
+    const m20 = sd * sp;
+    const m21 = -sd * cp;
+    const m22 = cd;
+
+    // Frame 17 = ECLIPJ2000: right-multiply by [eps_J2000]_1 (J2000 -> ECLIPJ2000)
+    if (ang.frame === 17) {
+      const c = COS_EPS_J2000;
+      const s = SIN_EPS_J2000;
+      return [
+        [m00, m01 * c - m02 * s, m01 * s + m02 * c],
+        [m10, m11 * c - m12 * s, m11 * s + m12 * c],
+        [m20, m21 * c - m22 * s, m21 * s + m22 * c],
+      ];
+    }
+
+    // Frame 1 = J2000 directly
+    return [
+      [m00, m01, m02],
+      [m10, m11, m12],
+      [m20, m21, m22],
+    ];
   }
 }

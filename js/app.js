@@ -8,7 +8,7 @@
  *   - Desktop & Mobile responsive controls, timeline playback, and guided presets
  */
 
-import { SpiceLSK, SpiceSPK, SEC_PER_DAY } from './spice-reader.js';
+import { SpiceLSK, SpiceSPK, SpicePCK, SEC_PER_DAY } from './spice-reader.js';
 import {
   JyotishaEngine,
   AYANAMSA_SYSTEMS,
@@ -62,7 +62,9 @@ const DEFAULT_LABEL_SCALES = {
 const state = {
   spk: null,
   lsk: null,
+  pck: null,
   kernelName: 'de432s.bsp',
+  pckKernelName: 'earth_latest_high_prec.bpc',
   engine: null,
   scene: null,
   et: 0,
@@ -163,7 +165,15 @@ async function init() {
     state.lsk = await SpiceLSK.fromUrl('kernels/latest_leapseconds.tls');
 
     progressEl.style.width = '55%';
-    state.spk = await SpiceSPK.fromUrl('kernels/de432s.bsp');
+    const [spk, pck] = await Promise.all([
+      SpiceSPK.fromUrl('kernels/de432s.bsp'),
+      SpicePCK.fromUrl('kernels/earth_latest_high_prec.bpc').catch((err) => {
+        console.warn('[Jyotisha PCK optional fallback]', err);
+        return null;
+      }),
+    ]);
+    state.spk = spk;
+    state.pck = pck;
     [state.minEt, state.maxEt] = state.spk.getCoverage();
 
     // Start at current time clamped inside DE432s coverage (1950–2050)
@@ -171,7 +181,11 @@ async function init() {
     state.et = clampEt(nowEt);
 
     progressEl.style.width = '82%';
-    await state.spk.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY);
+    const winTasks = [state.spk.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY)];
+    if (state.pck) {
+      winTasks.push(state.pck.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY));
+    }
+    await Promise.all(winTasks);
 
     // Ensure self-hosted Noto Serif / Devanagari / Noto Sans fonts are ready before rendering 3D canvas labels
     if (document.fonts && document.fonts.load) {
@@ -183,7 +197,7 @@ async function init() {
       await document.fonts.ready;
     }
 
-    state.engine = new JyotishaEngine(state.spk, state.lsk);
+    state.engine = new JyotishaEngine(state.spk, state.lsk, state.pck);
     restoreLocationPreferences();
     state.scene = new PlanetariumScene($('planetarium-canvas'), state.scriptMode, getActiveLabelScale());
 
@@ -224,19 +238,29 @@ function clampEt(et) {
 
 function updateSpiceBadge() {
   const spk = state.spk;
-  const kb = (spk.bytesFetched / 1024).toFixed(0);
-  const totalMb = (spk.fileSize / (1024 * 1024)).toFixed(1);
-  const modeStr = spk.fullBuffer ? 'Full' : 'On-demand';
+  const pck = state.pck;
+  const totalBytesFetched = spk.bytesFetched + (pck ? pck.bytesFetched : 0);
+  const totalFileSize = spk.fileSize + (pck ? pck.fileSize : 0);
+  const kb = (totalBytesFetched / 1024).toFixed(0);
+  const totalMb = (totalFileSize / (1024 * 1024)).toFixed(1);
+  const allFull = Boolean(spk.fullBuffer && (!pck || pck.fullBuffer));
+  const modeStr = allFull ? 'Full' : 'On-demand';
   const startStr = state.lsk.etToDate(state.minEt).toISOString().slice(0, 10);
   const endStr = state.lsk.etToDate(state.maxEt).toISOString().slice(0, 10);
+  const pckLine = pck
+    ? `<br/>Earth PCK: <strong>${escapeHtml(state.pckKernelName)}</strong>`
+    : '';
   $('spice-info-text').innerHTML =
-    `Kernel: <strong>${escapeHtml(state.kernelName)}</strong><br/>` +
+    `Kernel: <strong>${escapeHtml(state.kernelName)}</strong>${pckLine}<br/>` +
     `Coverage: <strong>${startStr} → ${endStr}</strong><br/>` +
     `Loaded: <strong>${kb} KB</strong> of ${totalMb} MB (${modeStr})`;
   const btn = $('btn-preload-full');
-  if (spk.fullBuffer) {
-    btn.textContent = 'Full Kernel Loaded ✓';
+  if (allFull) {
+    btn.textContent = 'Full Kernels Loaded ✓';
     btn.disabled = true;
+  } else {
+    btn.textContent = `Preload Full Kernels (${totalMb} MB)`;
+    btn.disabled = false;
   }
 }
 
@@ -245,15 +269,25 @@ function updateSpiceBadge() {
 // ---------------------------------------------------------------------------
 
 async function ensureWindowAround(et) {
-  if (state.spk.fullBuffer) return;
   const span = Math.max(45 * SEC_PER_DAY, Math.abs(state.speedSecPerSec) * 8);
   const t0 = Math.max(state.minEt, et - span);
   const t1 = Math.min(state.maxEt, et + span);
-  if (!state.spk.isCached(t0) || !state.spk.isCached(t1) || !state.spk.isCached(et)) {
+  const needSpk = !state.spk.fullBuffer && (!state.spk.isCached(t0) || !state.spk.isCached(t1) || !state.spk.isCached(et));
+  const needPck = Boolean(
+    state.pck && !state.pck.fullBuffer && (
+      (state.pck.covers(t0) && !state.pck.isCached(t0)) ||
+      (state.pck.covers(et) && !state.pck.isCached(et)) ||
+      (state.pck.covers(t1) && !state.pck.isCached(t1))
+    )
+  );
+  if (needSpk || needPck) {
     if (state.pendingEnsure) return;
     state.pendingEnsure = true;
     try {
-      await state.spk.ensureWindow(t0, t1);
+      const tasks = [];
+      if (needSpk) tasks.push(state.spk.ensureWindow(t0, t1));
+      if (needPck) tasks.push(state.pck.ensureWindow(t0, t1));
+      await Promise.all(tasks);
       updateSpiceBadge();
     } finally {
       state.pendingEnsure = false;
@@ -1154,9 +1188,12 @@ function bindEvents() {
   $('btn-preload-full').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    btn.textContent = 'Downloading 10.9 MB…';
+    const totalMb = ((state.spk.fileSize + (state.pck ? state.pck.fileSize : 0)) / (1024 * 1024)).toFixed(1);
+    btn.textContent = `Downloading ${totalMb} MB…`;
     try {
-      await state.spk.preloadFull();
+      const tasks = [state.spk.preloadFull()];
+      if (state.pck) tasks.push(state.pck.preloadFull());
+      await Promise.all(tasks);
       updateSpiceBadge();
     } catch (err) {
       btn.disabled = false;
@@ -1164,22 +1201,32 @@ function bindEvents() {
     }
   });
 
-  // Custom .bsp file upload & drag-and-drop
-  const loadCustomBspFile = async (file) => {
-    if (!file || !file.name.toLowerCase().endsWith('.bsp')) return;
-    const buf = await file.arrayBuffer();
-    state.spk = SpiceSPK.fromArrayBuffer(buf);
-    state.kernelName = file.name;
-    [state.minEt, state.maxEt] = state.spk.getCoverage();
-    state.et = clampEt(state.et);
-    state.engine = new JyotishaEngine(state.spk, state.lsk);
-    state.scene.lastOrbitSampleEt = null;
-    updateSpiceBadge();
-    refreshFrame(true, true);
+  // Custom .bsp / .bpc file upload & drag-and-drop
+  const loadCustomKernelFile = async (file) => {
+    if (!file) return;
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.bsp')) {
+      const buf = await file.arrayBuffer();
+      state.spk = SpiceSPK.fromArrayBuffer(buf);
+      state.kernelName = file.name;
+      [state.minEt, state.maxEt] = state.spk.getCoverage();
+      state.et = clampEt(state.et);
+      state.engine = new JyotishaEngine(state.spk, state.lsk, state.pck);
+      state.scene.lastOrbitSampleEt = null;
+      updateSpiceBadge();
+      refreshFrame(true, true);
+    } else if (lower.endsWith('.bpc')) {
+      const buf = await file.arrayBuffer();
+      state.pck = SpicePCK.fromArrayBuffer(buf);
+      state.pckKernelName = file.name;
+      state.engine = new JyotishaEngine(state.spk, state.lsk, state.pck);
+      updateSpiceBadge();
+      refreshFrame(true, true);
+    }
   };
 
   $('input-custom-bsp').addEventListener('change', (e) => {
-    if (e.target.files[0]) loadCustomBspFile(e.target.files[0]);
+    if (e.target.files[0]) loadCustomKernelFile(e.target.files[0]);
   });
 
   window.addEventListener('dragover', (e) => {
@@ -1192,7 +1239,7 @@ function bindEvents() {
   window.addEventListener('drop', (e) => {
     e.preventDefault();
     $('drop-overlay').classList.add('hidden');
-    if (e.dataTransfer.files[0]) loadCustomBspFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files[0]) loadCustomKernelFile(e.dataTransfer.files[0]);
   });
 
   // Keyboard shortcuts (Space = Play/Pause, Left/Right = ±1 day)

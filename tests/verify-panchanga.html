@@ -32,7 +32,7 @@
   <pre id="raw" style="margin-top:16px;font-size:0.78rem;color:#9eb0d1;"></pre>
 
   <script type="module">
-    import { SpiceLSK, SpiceSPK } from '../js/spice-reader.js';
+    import { SpiceLSK, SpiceSPK, SpicePCK } from '../js/spice-reader.js';
     import { JyotishaEngine, OBSERVER_PRESETS, getObserverLocalTime, shortestAngleDeg, mod360, j2000ToFrames, getEarthOrientationParams, getAyanamsaDeg } from '../js/jyotisha-engine.js';
 
     function fmtHm(date, obs) {
@@ -46,11 +46,12 @@
     }
 
     async function run() {
-      const [lsk, spk] = await Promise.all([
+      const [lsk, spk, pck] = await Promise.all([
         SpiceLSK.fromUrl('../kernels/latest_leapseconds.tls'),
         SpiceSPK.fromUrl('../kernels/de432s.bsp'),
+        SpicePCK.fromUrl('../kernels/earth_latest_high_prec.bpc'),
       ]);
-      const engine = new JyotishaEngine(spk, lsk);
+      const engine = new JyotishaEngine(spk, lsk, pck);
       const delhi = OBSERVER_PRESETS.find((o) => o.id === 'delhi');
       const ujjain = OBSERVER_PRESETS.find((o) => o.id === 'ujjain');
       const austin = OBSERVER_PRESETS.find((o) => o.id === 'austin');
@@ -63,7 +64,7 @@
 
       // --- CASE 1: New Delhi, Apr 8, 2024 (checked at 09:00 IST = 03:30 UTC) ---
       const et1 = lsk.str2et('2024-04-08T03:30:00Z');
-      await spk.ensureWindow(et1 - 86400 * 5, et1 + 86400 * 5);
+      await Promise.all([spk.ensureWindow(et1 - 86400 * 5, et1 + 86400 * 5), pck.ensureWindow(et1 - 86400 * 5, et1 + 86400 * 5)]);
       const s1 = engine.computeSnapshot(et1, { observer: delhi, ayanamsa: 'lahiri', includeBoundaries: true });
 
       add('2024-04-08 Delhi', 'vāsaraḥ', 'somavāsaraḥ', s1.panchanga.vasara.name, null);
@@ -84,7 +85,7 @@
 
       // --- CASE 2: New Delhi, Mar 14, 2025 (checked at 09:00 IST = 03:30 UTC) ---
       const et2 = lsk.str2et('2025-03-14T03:30:00Z');
-      await spk.ensureWindow(et2 - 86400 * 5, et2 + 86400 * 5);
+      await Promise.all([spk.ensureWindow(et2 - 86400 * 5, et2 + 86400 * 5), pck.ensureWindow(et2 - 86400 * 5, et2 + 86400 * 5)]);
       const s2 = engine.computeSnapshot(et2, { observer: delhi, ayanamsa: 'lahiri', includeBoundaries: true });
 
       add('2025-03-14 Delhi', 'vāsaraḥ', 'śukravāsaraḥ', s2.panchanga.vasara.name, null);

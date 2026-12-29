@@ -276,7 +276,7 @@ export function getObserverLocalTime(dateUtc, observer) {
 /**
  * Compute WGS-84 observer surface position vector (km) in True Ecliptic of Date.
  */
-export function getObserverEclipticKm(dateUtc, et, observer, eop) {
+export function getObserverEclipticKm(dateUtc, et, observer, eop, pck = null) {
   const a = 6378.137;
   const f = 1 / 298.257223563;
   const e2 = 2 * f - f * f;
@@ -285,12 +285,25 @@ export function getObserverEclipticKm(dateUtc, et, observer, eop) {
   const sinP = Math.sin(phi), cosP = Math.cos(phi);
   const N = a / Math.sqrt(1 - e2 * sinP * sinP);
 
-  // ECEF (km)
+  // ECEF / ITRF93 (km)
   const xE = N * cosP * Math.cos(lam);
   const yE = N * cosP * Math.sin(lam);
   const zE = N * (1 - e2) * sinP;
 
-  // Rotate by GAST -> True Equatorial of Date
+  // High-precision NAIF binary Earth PCK (ITRF93 -> J2000 via R^T, then -> True Ecliptic of Date)
+  if (pck) {
+    const R = pck.pxformJ2000ToITRF93(et);
+    if (R) {
+      const rJ2000 = [
+        R[0][0] * xE + R[1][0] * yE + R[2][0] * zE,
+        R[0][1] * xE + R[1][1] * yE + R[2][1] * zE,
+        R[0][2] * xE + R[1][2] * yE + R[2][2] * zE,
+      ];
+      return j2000ToFrames(rJ2000, eop).ecl;
+    }
+  }
+
+  // Fallback outside PCK coverage: analytical GAST -> True Equatorial -> True Ecliptic of Date
   const gastRad = getGASTDeg(dateUtc, et, eop) * DEG2RAD;
   const cg = Math.cos(gastRad), sg = Math.sin(gastRad);
   const xEq = xE * cg - yE * sg;
@@ -533,14 +546,23 @@ export function getAyanamsaDeg(et, systemId = 'lahiri', eop = null) {
 
 /**
  * Greenwich Apparent Sidereal Time (GAST) in degrees for UTC Date & ET.
+ * Uses high-precision NAIF binary Earth PCK (ITRF93) when loaded and covering ET;
+ * falls back seamlessly to analytical IAU 1982 GMST + equation of the equinoxes.
  */
-export function getGASTDeg(dateUtc, et, eop = null) {
+export function getGASTDeg(dateUtc, et, eop = null, pck = null) {
+  const params = eop || getEarthOrientationParams(et);
+  if (pck) {
+    const R = pck.pxformJ2000ToITRF93(et);
+    if (R) {
+      // Row 0 of R_J2000->ITRF93 is the Greenwich Meridian (+X_ITRF93) expressed in J2000
+      return j2000ToFrames(R[0], params).raDeg;
+    }
+  }
   const jdUtc = dateUtc.getTime() / 86400000 + 2440587.5;
   const dU = jdUtc - 2451545.0;
   const T = dU / 36525.0;
   // IAU 1982 GMST (degrees)
   let gmst = 280.46061837 + 360.98564736629 * dU + 0.000387933 * T * T - (T * T * T) / 38710000;
-  const params = eop || getEarthOrientationParams(et);
   // Equation of the equinoxes: dPsi * cos(epsTrue)
   const eqEqDeg = (params.dPsiArcsec / 3600) * Math.cos(params.epsTrue);
   return mod360(gmst + eqEqDeg);
@@ -551,9 +573,10 @@ export function getGASTDeg(dateUtc, et, eop = null) {
 // ---------------------------------------------------------------------------
 
 export class JyotishaEngine {
-  constructor(spk, lsk) {
+  constructor(spk, lsk, pck = null) {
     this.spk = spk;
     this.lsk = lsk;
+    this.pck = pck;
   }
 
   /**
@@ -577,7 +600,7 @@ export class JyotishaEngine {
     const moonGeo = j2000ToFrames(moonApp.state.slice(0, 3), eop);
 
     // WGS-84 Topocentric parallax from observer's surface position (up to ~1° for Moon!)
-    const obsEcl = getObserverEclipticKm(dateUtc, et, observer, eop);
+    const obsEcl = getObserverEclipticKm(dateUtc, et, observer, eop, this.pck);
     const sunTopoEcl = [sunGeo.ecl[0] - obsEcl[0], sunGeo.ecl[1] - obsEcl[1], sunGeo.ecl[2] - obsEcl[2]];
     const moonTopoEcl = [moonGeo.ecl[0] - obsEcl[0], moonGeo.ecl[1] - obsEcl[1], moonGeo.ecl[2] - obsEcl[2]];
     const sunTopoR = Math.hypot(...sunTopoEcl);
@@ -683,8 +706,8 @@ export class JyotishaEngine {
     const yogaInfo = YOGAS[yogaIdx];
 
     // (e) Vasara (Sunrise-based Vedic weekday) & Solar Altitude
-    const solarDay = this.computeLocalSolarDay(dateUtc, et, observer, eop, sunGeo);
-    const moonAltDeg = this._altFromBody(dateUtc, et, eop, moonGeo, observer.lat, observer.lon);
+    const solarDay = this.computeLocalSolarDay(dateUtc, et, observer, eop, sunGeo, sunApp.state.slice(0, 3));
+    const moonAltDeg = this._altFromBody(dateUtc, et, eop, moonGeo, observer.lat, observer.lon, moonApp.state.slice(0, 3));
 
     // Compute Udaya (Local Sunrise) Panchanga — the governing Tithi/Nakshatra at local Sūryodayaḥ!
     let udaya = null;
@@ -784,8 +807,9 @@ export class JyotishaEngine {
       topoSep3dDeg,
       moonAltDeg,
       eop,
+      earthOrientationSource: (this.pck && this.pck.pxformJ2000ToITRF93(et)) ? 'pck' : 'iau',
       obliquityDeg: eop.epsTrue * RAD2DEG,
-      gastDeg: getGASTDeg(dateUtc, et, eop),
+      gastDeg: getGASTDeg(dateUtc, et, eop, this.pck),
       localTime: solarDay.localTime,
       udaya,
       sun: {
@@ -896,11 +920,32 @@ export class JyotishaEngine {
   solarAltitudeDeg(dateUtc, et, latDeg, lonDeg) {
     const eop = getEarthOrientationParams(et);
     const sunApp = this.spk.spkezr('SUN', et, 'LT+S', 'EARTH');
-    const sunF = j2000ToFrames(sunApp.state.slice(0, 3), eop);
-    return this._altFromBody(dateUtc, et, eop, sunF, latDeg, lonDeg);
+    const sunJ2000 = sunApp.state.slice(0, 3);
+    const sunF = j2000ToFrames(sunJ2000, eop);
+    return this._altFromBody(dateUtc, et, eop, sunF, latDeg, lonDeg, sunJ2000);
   }
 
-  _altFromBody(dateUtc, et, eop, bodyF, latDeg, lonDeg) {
+  _altFromBody(dateUtc, et, eop, bodyF, latDeg, lonDeg, bodyJ2000 = null) {
+    // High-precision NAIF binary Earth PCK path: rotate J2000 body vector directly into ITRF93
+    // (includes measured IERS UT1-UTC, polar motion, precession & nutation corrections)
+    if (bodyJ2000 && this.pck) {
+      const R = this.pck.pxformJ2000ToITRF93(et);
+      if (R) {
+        const r = Math.hypot(bodyJ2000[0], bodyJ2000[1], bodyJ2000[2]);
+        if (r > 0) {
+          const ux = bodyJ2000[0] / r;
+          const uy = bodyJ2000[1] / r;
+          const uz = bodyJ2000[2] / r;
+          const ix = R[0][0] * ux + R[0][1] * uy + R[0][2] * uz;
+          const iy = R[1][0] * ux + R[1][1] * uy + R[1][2] * uz;
+          const iz = R[2][0] * ux + R[2][1] * uy + R[2][2] * uz;
+          const phi = latDeg * DEG2RAD;
+          const lam = lonDeg * DEG2RAD;
+          const sinAlt = Math.cos(phi) * Math.cos(lam) * ix + Math.cos(phi) * Math.sin(lam) * iy + Math.sin(phi) * iz;
+          return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD2DEG;
+        }
+      }
+    }
     const gast = getGASTDeg(dateUtc, et, eop);
     const lst = mod360(gast + lonDeg);
     const ha = (lst - bodyF.raDeg) * DEG2RAD;
@@ -937,10 +982,10 @@ export class JyotishaEngine {
     return { sunriseDate, sunsetDate };
   }
 
-  computeLocalSolarDay(dateUtc, et, observer, eop, sunF) {
+  computeLocalSolarDay(dateUtc, et, observer, eop, sunF, sunJ2000 = null) {
     const lat = observer.lat;
     const lon = observer.lon;
-    const currentAltDeg = this._altFromBody(dateUtc, et, eop, sunF, lat, lon);
+    const currentAltDeg = this._altFromBody(dateUtc, et, eop, sunF, lat, lon, sunJ2000);
 
     // Exact DST-aware local calendar date & midnight
     const localTime = getObserverLocalTime(dateUtc, observer);
@@ -1032,7 +1077,7 @@ export class JyotishaEngine {
       return { eop, sunLon: s.lonDeg, moonLon: m.lonDeg };
     }
     const dateUtc = this.lsk.etToDate(et);
-    const obs = getObserverEclipticKm(dateUtc, et, topocentricObserver, eop);
+    const obs = getObserverEclipticKm(dateUtc, et, topocentricObserver, eop, this.pck);
     const sunLon = mod360(Math.atan2(s.ecl[1] - obs[1], s.ecl[0] - obs[0]) * RAD2DEG);
     const moonLon = mod360(Math.atan2(m.ecl[1] - obs[1], m.ecl[0] - obs[0]) * RAD2DEG);
     return { eop, sunLon, moonLon };

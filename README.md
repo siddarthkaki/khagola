@@ -20,8 +20,8 @@ Three automated browser verification suites validate the SPICE kernel math, end-
 
 1. **SPICE Ephemeris Reader vs. Official NASA CSPICE N0067**
    - Open **http://127.0.0.1:8090/tests/verify-spice.html**
-   - Compares `js/spice-reader.js` against ground-truth vectors in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c`) across 7 epochs (1975–2027):
-     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″` (`7/7 PASS`).
+   - Compares `js/spice-reader.js` against ground-truth vectors in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c`) across 7 epochs (1975–2027), plus 6 Binary Earth PCK (`earth_latest_high_prec.bpc`, `J2000 → ITRF93`) checks:
+     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″`, and PCK matrix orthogonality `< 10⁻¹³` with verified IERS `UT1 − UTC` (`7/7 SPK + 6/6 PCK PASS`).
 2. **End-to-End Pañcāṅgam, Saṅkrāntiḥ & Sunrise vs. Published Drik Panchang / TimeAndDate**
    - Open **http://127.0.0.1:8090/tests/verify-panchanga.html**
    - Validates 24 benchmarks across multiple dates and cities (2024-04-08 solar eclipse, 2025-03-14 lunar eclipse, 2026-01-14 Makarasaṅkrāntiḥ; New Delhi, Ujjain, Austin):
@@ -34,8 +34,8 @@ See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the f
 
 ## Features
 
-- **NASA SPICE Ephemeris in Pure JS (`js/spice-reader.js`)**
-  - Reads NASA SPICE planetary ephemeris kernels directly in the browser (with drag-and-drop support for custom `.bsp` kernels).
+- **NASA SPICE Ephemeris & High-Precision Earth PCK in Pure JS (`js/spice-reader.js`)**
+  - Streams NASA SPICE planetary ephemeris (`.bsp`) and binary Earth Orientation PCK (`earth_latest_high_prec.bpc`, `J2000 ↔ ITRF93` with measured IERS `UT1 − UTC` and polar motion) directly in the browser via HTTP Byte-Range requests (with drag-and-drop support for custom `.bsp` / `.bpc` kernels and automatic analytical IAU fallback outside PCK coverage).
 - **Full Five-Limb Pañcāṅgam (`js/jyotisha-engine.js`)**
   - **Tithiḥ (तिथिः):** 12° Moon–Sun ecliptic elongation with phase SVG, progress bar, and exact SPICE-bisected start/end times (invariant to Ayanāṁśaḥ).
   - **Vāsaraḥ (वासरः):** Traditional sunrise-to-sunrise Vedic weekday with SPICE-computed local sunrise/sunset, and solar altitude at user-specified location.

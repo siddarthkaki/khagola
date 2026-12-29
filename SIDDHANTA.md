@@ -22,12 +22,12 @@ This tool follows the **dṛk-gaṇitam** (*dṛk-pañcāṅgam*) tradition: pre
 
 ---
 
-## 2. Ephemeris Data Source — NASA SPICE Ephemeris
+## 2. Ephemeris & Earth Orientation Data — NASA SPICE Kernels
 
-Sun, Moon, and Earth state vectors (position and velocity in the `J2000` Equatorial frame) and Ephemeris Time (`ET` / `TDB`) are evaluated directly in the browser from the loaded **NASA SPICE Ephemeris** kernel via [`js/spice-reader.js`](js/spice-reader.js) (users may also drag-and-drop any custom `.bsp` ephemeris file).
+Sun, Moon, and Earth state vectors (position and velocity in the `J2000` Equatorial frame), Ephemeris Time (`ET` / `TDB`), and high-precision Earth orientation (`J2000 ↔ ITRF93`) are evaluated directly in the browser from official **NASA SPICE** kernels via [`js/spice-reader.js`](js/spice-reader.js) using HTTP Byte-Range streaming (users may also drag-and-drop custom `.bsp` or `.bpc` files):
 
-- **Apparent positions (light-time + stellar aberration):** Used for Sun and Moon sky longitudes (*tithiḥ*, *nakṣatram*, *yogaḥ*, *karaṇam*, *rāśiḥ*, and local sunrise/sunset).
-- **Geometric states:** Used for instantaneous lunar orbital angular momentum (True *rāhuḥ* / *ketuḥ* and orbital plane sampling).
+- **Planetary Ephemeris (`.bsp`):** Apparent positions (light-time + stellar aberration) for Sun and Moon sky longitudes (*tithiḥ*, *nakṣatram*, *yogaḥ*, *karaṇam*, *rāśiḥ*, and local sunrise/sunset), and geometric states for instantaneous lunar orbital angular momentum (True *rāhuḥ* / *ketuḥ* and orbital plane sampling).
+- **Binary Earth Orientation PCK (`earth_latest_high_prec.bpc`, DAF/PCK Type 2):** Supplies measured IERS `J2000 → ITRF93` 3-1-3 Euler rotations $[W] _ 3 [\delta] _ 1 [\phi] _ 3 [\varepsilon _ {J2000}] _ 1$ (incorporating precession, nutation + IERS nutation corrections, measured `UT1 − UTC`, and polar motion to `< 3 μrad`) for local sunrise/sunset, solar/lunar altitude, Earth spin, and WGS-84 topocentric parallax across its high-precision coverage window (2000–2027), seamlessly falling back to the analytical IAU 1976/1980/1982 equations outside that span.
 
 ---
 
@@ -255,7 +255,7 @@ N(1 - e^2)\sin\phi
 \end{bmatrix}
 $$
 
-Rotating $\vec{r} _ {\mathrm{ECEF}}$ by $+\theta _ {\mathrm{GAST}}$ around $+Z$ into True Equatorial of Date and by $+\varepsilon _ {\mathrm{true}}$ around $+X$ into True Ecliptic of Date gives $\vec{r} _ {\mathrm{obs,ecl}}$. The topocentric vector to a body is:
+When the epoch lies within the loaded binary Earth PCK (`earth_latest_high_prec.bpc`) coverage window, $\vec{r} _ {\mathrm{ECEF}}$ (`ITRF93`) is transformed to `J2000` via $R _ {\mathrm{J2000}\to\mathrm{ITRF93}}^T\,\vec{r} _ {\mathrm{ECEF}}$ (incorporating measured `UT1 − UTC` and polar motion) before rotating to True Ecliptic of Date; outside PCK coverage, rotating $\vec{r} _ {\mathrm{ECEF}}$ by $+\theta _ {\mathrm{GAST}}$ around $+Z$ into True Equatorial of Date and by $+\varepsilon _ {\mathrm{true}}$ around $+X$ into True Ecliptic of Date gives $\vec{r} _ {\mathrm{obs,ecl}}$. The topocentric vector to a body is:
 
 $$
 \vec{r}_{\mathrm{topo}} = \vec{r}_{\mathrm{geo}} - \vec{r}_{\mathrm{obs,ecl}}

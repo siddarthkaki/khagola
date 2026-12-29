@@ -35,10 +35,25 @@
     <tbody id="tbody"></tbody>
   </table>
   <div id="summary"></div>
+  <h2 style="color:#62d4ff;font-size:1.05rem;margin-top:22px;">Binary Earth PCK (earth_latest_high_prec.bpc — DAF/PCK Type 2, J2000 → ITRF93)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Epoch (UTC)</th>
+        <th>Source</th>
+        <th>|R·Rᵀ − I|</th>
+        <th>|det(R) − 1|</th>
+        <th>PCK − IAU GAST</th>
+        <th>Implied UT1−UTC</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="pck-tbody"></tbody>
+  </table>
 
   <script type="module">
-    import { SpiceLSK, SpiceSPK } from '../js/spice-reader.js';
-    import { JyotishaEngine } from '../js/jyotisha-engine.js';
+    import { SpiceLSK, SpiceSPK, SpicePCK } from '../js/spice-reader.js';
+    import { JyotishaEngine, getEarthOrientationParams, getGASTDeg, shortestAngleDeg } from '../js/jyotisha-engine.js';
 
     function vecErrKm(a, b) {
       return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -51,13 +66,14 @@
     }
 
     async function run() {
-      const [refs, lsk, spk] = await Promise.all([
+      const [refs, lsk, spk, pck] = await Promise.all([
         fetch('./cspice_reference.json').then((r) => r.json()),
         SpiceLSK.fromUrl('../kernels/latest_leapseconds.tls'),
         SpiceSPK.fromUrl('../kernels/de432s.bsp'),
+        SpicePCK.fromUrl('../kernels/earth_latest_high_prec.bpc'),
       ]);
 
-      const engine = new JyotishaEngine(spk, lsk);
+      const engine = new JyotishaEngine(spk, lsk, pck);
       const tbody = document.getElementById('tbody');
       let allPass = true;
       const results = [];
@@ -108,15 +124,81 @@
         tbody.appendChild(tr);
       }
 
+      // --- Binary Earth PCK (DAF/PCK Type 2) Verification ---
+      const pckChecks = [
+        { utc: '2000-01-01T12:00:00Z', expectCovered: true,  expUt1Sec: +0.355, tolSec: 0.015 },
+        { utc: '2024-04-08T18:18:00Z', expectCovered: true,  expUt1Sec: -0.016, tolSec: 0.025 },
+        { utc: '2025-03-14T06:58:00Z', expectCovered: true,  expUt1Sec: null,   tolSec: 0.90  },
+        { utc: '2026-01-14T09:43:00Z', expectCovered: true,  expUt1Sec: null,   tolSec: 0.90  },
+        { utc: '1975-06-15T00:00:00Z', expectCovered: false, expUt1Sec: null,   tolSec: null  },
+        { utc: '2027-08-02T10:06:40Z', expectCovered: false, expUt1Sec: null,   tolSec: null  },
+      ];
+      const pckTbody = document.getElementById('pck-tbody');
+      const pckResults = [];
+
+      for (const chk of pckChecks) {
+        const et = lsk.str2et(chk.utc);
+        await pck.ensureWindow(et - 86400 * 2, et + 86400 * 2);
+        const R = pck.pxformJ2000ToITRF93(et);
+        const covered = R !== null;
+        let orthoErr = 0;
+        let detErr = 0;
+        let dGastArcsec = 0;
+        let impliedUt1 = 0;
+        let pass = covered === chk.expectCovered;
+
+        if (covered) {
+          for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+              const dot = R[i][0] * R[j][0] + R[i][1] * R[j][1] + R[i][2] * R[j][2];
+              orthoErr = Math.max(orthoErr, Math.abs(dot - (i === j ? 1 : 0)));
+            }
+          }
+          const det =
+            R[0][0] * (R[1][1] * R[2][2] - R[1][2] * R[2][1]) -
+            R[0][1] * (R[1][0] * R[2][2] - R[1][2] * R[2][0]) +
+            R[0][2] * (R[1][0] * R[2][1] - R[1][1] * R[2][0]);
+          detErr = Math.abs(det - 1);
+
+          const eop = getEarthOrientationParams(et);
+          const dateUtc = lsk.etToDate(et);
+          const gastPck = getGASTDeg(dateUtc, et, eop, pck);
+          const gastIau = getGASTDeg(dateUtc, et, eop, null);
+          dGastArcsec = shortestAngleDeg(gastPck, gastIau) * 3600;
+          impliedUt1 = dGastArcsec / 15.0410686;
+
+          pass = pass && orthoErr < 1e-13 && detErr < 1e-13;
+          if (chk.expUt1Sec !== null) {
+            pass = pass && Math.abs(impliedUt1 - chk.expUt1Sec) <= chk.tolSec;
+          } else {
+            pass = pass && Math.abs(impliedUt1) <= chk.tolSec;
+          }
+        }
+        if (!pass) allPass = false;
+        pckResults.push({ utc: chk.utc, covered, orthoErr, detErr, dGastArcsec, impliedUt1, pass });
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${chk.utc}</td>
+          <td>${covered ? 'NAIF PCK (ITRF93)' : 'IAU fallback'}</td>
+          <td>${covered ? orthoErr.toExponential(2) : '—'}</td>
+          <td>${covered ? detErr.toExponential(2) : '—'}</td>
+          <td>${covered ? `${dGastArcsec >= 0 ? '+' : ''}${dGastArcsec.toFixed(3)}″` : '—'}</td>
+          <td>${covered ? `${impliedUt1 >= 0 ? '+' : ''}${impliedUt1.toFixed(4)} s` : '—'}</td>
+          <td class="${pass ? 'pass' : 'fail'}">${pass ? 'PASS' : 'FAIL'}</td>
+        `;
+        pckTbody.appendChild(tr);
+      }
+
       document.getElementById('status').innerHTML = allPass
-        ? `<span class="pass">ALL ${refs.length} EPOCHS PASSED</span> (HTTP Range mode fetched ${(spk.bytesFetched/1024).toFixed(1)} KB of ${(spk.fileSize/1048576).toFixed(1)} MB)`
+        ? `<span class="pass">ALL ${refs.length} SPK + ${pckChecks.length} PCK CHECKS PASSED</span> (HTTP Range fetched ${(spk.bytesFetched/1024).toFixed(1)} KB SPK + ${(pck.bytesFetched/1024).toFixed(1)} KB PCK)`
         : `<span class="fail">SOME CHECKS FAILED</span>`;
 
       document.getElementById('summary').innerHTML =
         '<strong>Sample Jyotisha Engine Checks:</strong><br/>' +
         results.map((r) => `${r.utc}: ${r.tithi} (Δλ=${r.elong.toFixed(3)}°, 3D sep=${r.sep3d.toFixed(3)}°), Nakṣatram=${r.nak}, True Rāhuḥ=${r.rahu.toFixed(2)}°`).join('<br/>');
 
-      window.__VERIFY_RESULT__ = { allPass, bytesFetched: spk.bytesFetched, results };
+      window.__VERIFY_RESULT__ = { allPass, bytesFetched: spk.bytesFetched, pckBytesFetched: pck.bytesFetched, results, pckResults };
     }
 
     run().catch((e) => {
