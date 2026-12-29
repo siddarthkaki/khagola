@@ -24,8 +24,8 @@ const $ = (id) => document.getElementById(id);
 
 const CONCEPT_TIPS = {
   overview: {
-    badge: 'Geocentric Ecliptic (SPICE)',
-    body: 'Earth sits at center with the Sun and Moon plotted along exact NASA SPICE direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
+    badge: 'Geocentric Ecliptic Frame',
+    body: 'Earth sits at the origin of a geocentric ecliptic reference frame with the Sun and Moon plotted along exact NASA SPICE direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
   },
   tithi: {
     badge: 'tithiḥ (12°) & karaṇam (6°)',
@@ -356,8 +356,23 @@ function renderUI(snap, hasBoundaries) {
   // 2. Vasara
   const vasaraText = isDeva ? p.vasara.deva : p.vasara.name;
   $('val-vasara-name').textContent = vasaraText;
-  $('val-vasara-sub').textContent = `${p.vasara.en} • ${isDeva ? 'अधिपतिः' : 'adhipatiḥ'} — ${isDeva ? p.vasara.lordDeva : p.vasara.lord}`;
-  $('val-sun-alt-badge').textContent = `${p.vasara.isDaytime ? '☀ Day' : '☾ Night'} ${p.vasara.solarAltitudeDeg.toFixed(1)}°`;
+  $('val-vasara-sub').textContent = `${p.vasara.en} • ${isDeva ? 'अधिपतिः' : 'adhipatiḥ'} — ${isDeva ? p.vasara.lordDeva : p.vasara.lord} (${(p.vasara.progress * 100).toFixed(1)}%)`;
+  const altVal = p.vasara.solarAltitudeDeg;
+  const altSign = altVal >= 0 ? '+' : '−';
+  $('val-sun-alt-badge').textContent = `${p.vasara.isDaytime ? '☀ Day' : '☾ Night'} • ${altSign}${Math.abs(altVal).toFixed(1)}°`;
+  if ($('val-sun-alt-caption')) {
+    $('val-sun-alt-caption').textContent = altVal >= 0 ? 'Sun above horizon' : 'Sun below horizon';
+  }
+  $('bar-vasara').style.width = `${(p.vasara.progress * 100).toFixed(1)}%`;
+  const sunsetTick = $('bar-vasara-sunset');
+  if (sunsetTick) {
+    if (p.vasara.sunsetFrac != null) {
+      sunsetTick.classList.remove('hidden');
+      sunsetTick.style.left = `${(p.vasara.sunsetFrac * 100).toFixed(1)}%`;
+    } else {
+      sunsetTick.classList.add('hidden');
+    }
+  }
   $('val-sunrise').textContent = `Sunrise ${formatTimeForObserver(p.vasara.sunriseDate, obs)}`;
   $('val-sunset').textContent = `Sunset ${formatTimeForObserver(p.vasara.sunsetDate, obs)}`;
   $('val-dinamana').textContent = `Day ${formatDinamana(p.vasara.dinamanaMin)}`;

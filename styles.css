@@ -947,6 +947,20 @@ code {
   color: var(--text-muted);
 }
 
+.sun-alt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.sun-alt-caption {
+  font-size: 0.63rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
 .pill-tag {
   font-family: var(--font-mono);
   font-size: 0.7rem;
@@ -969,10 +983,26 @@ code {
 }
 
 .progress-track {
+  position: relative;
   height: 4px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.09);
   overflow: hidden;
+}
+
+.vasara-track {
+  overflow: visible;
+}
+
+.vasara-sunset-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  border-radius: 2px;
+  background: rgba(255, 235, 190, 0.78);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .progress-fill {
@@ -982,10 +1012,11 @@ code {
   transition: width 0.12s linear;
 }
 
-.tithi-fill { background: linear-gradient(90deg, var(--teal), var(--gold)); }
-.nak-fill   { background: linear-gradient(90deg, #4b8eff, var(--cyan)); }
-.yoga-fill  { background: linear-gradient(90deg, var(--purple), var(--magenta)); }
-.karana-fill{ background: linear-gradient(90deg, var(--gold), var(--coral)); }
+.tithi-fill  { background: linear-gradient(90deg, var(--teal), var(--gold)); }
+.vasara-fill { background: linear-gradient(90deg, var(--gold), #ff9654, #5c8dff); }
+.nak-fill    { background: linear-gradient(90deg, #4b8eff, var(--cyan)); }
+.yoga-fill   { background: linear-gradient(90deg, var(--purple), var(--magenta)); }
+.karana-fill { background: linear-gradient(90deg, var(--gold), var(--coral)); }
 
 .vasara-notice {
   font-size: 0.74rem;

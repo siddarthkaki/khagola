@@ -117,7 +117,7 @@
       <!-- Live Concept Explanation HUD -->
       <div id="concept-hud" class="concept-hud">
         <div class="concept-hud-head">
-          <span id="concept-hud-badge" class="concept-hud-badge">Geocentric Ecliptic</span>
+          <span id="concept-hud-badge" class="concept-hud-badge">Geocentric Ecliptic Frame</span>
           <button id="btn-hud-collapse" class="hud-close" title="Minimize tip" aria-label="Toggle tip">−</button>
         </div>
         <div id="concept-hud-body" class="concept-hud-body">
@@ -260,9 +260,16 @@
                 <div id="val-vasara-name" class="p-value">—</div>
                 <div id="val-vasara-sub" class="p-sub">—</div>
               </div>
-              <span id="val-sun-alt-badge" class="pill-tag">—</span>
+              <div class="sun-alt-box" title="Sun's altitude (elevation) angle relative to your local horizon">
+                <span id="val-sun-alt-badge" class="pill-tag">—</span>
+                <span id="val-sun-alt-caption" class="sun-alt-caption">Sun vs. horizon</span>
+              </div>
             </div>
             <div id="val-vasara-notice" class="vasara-notice hidden"></div>
+            <div class="progress-track vasara-track" title="Elapsed time from local sunrise to next sunrise (tick marks sunset)">
+              <div id="bar-vasara" class="progress-fill vasara-fill"></div>
+              <div id="bar-vasara-sunset" class="vasara-sunset-tick" title="Local sunset"></div>
+            </div>
             <div class="p-meta-row">
               <span id="val-sunrise">Sunrise —</span>
               <span id="val-sunset">Sunset —</span>

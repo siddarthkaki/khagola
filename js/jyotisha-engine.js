@@ -913,11 +913,28 @@ export class JyotishaEngine {
     const vasara = VASARAS[vedicDow];
     const civilVasara = VASARAS[civilDow];
 
-    // If before today's sunrise, the active Vedic day began at YESTERDAY's local sunrise!
+    // Active Vedic day runs from vedicSunriseDate -> vedicEndSunriseDate
     let vedicSunriseDate = sunriseDate;
+    let vedicSunsetDate = sunsetDate;
+    let vedicEndSunriseDate = null;
     if (isBeforeSunrise) {
       const prevDay = this._findSunriseSunsetInDay(localMidnightUtcMs - 86400000, lat, lon);
       if (prevDay.sunriseDate) vedicSunriseDate = prevDay.sunriseDate;
+      if (prevDay.sunsetDate) vedicSunsetDate = prevDay.sunsetDate;
+      vedicEndSunriseDate = sunriseDate;
+    } else if (sunriseDate) {
+      const nextDay = this._findSunriseSunsetInDay(localMidnightUtcMs + 86400000, lat, lon);
+      vedicEndSunriseDate = nextDay.sunriseDate || new Date(sunriseDate.getTime() + 86400000);
+    }
+
+    let progress = 0;
+    let sunsetFrac = null;
+    if (vedicSunriseDate && vedicEndSunriseDate && vedicEndSunriseDate > vedicSunriseDate) {
+      const spanMs = vedicEndSunriseDate.getTime() - vedicSunriseDate.getTime();
+      progress = Math.max(0, Math.min(1, (dateUtc.getTime() - vedicSunriseDate.getTime()) / spanMs));
+      if (vedicSunsetDate && vedicSunsetDate > vedicSunriseDate && vedicSunsetDate < vedicEndSunriseDate) {
+        sunsetFrac = (vedicSunsetDate.getTime() - vedicSunriseDate.getTime()) / spanMs;
+      }
     }
 
     const dinamanaMin = (sunriseDate && sunsetDate && sunsetDate > sunriseDate)
@@ -932,6 +949,10 @@ export class JyotishaEngine {
       sunriseDate,
       sunsetDate,
       vedicSunriseDate,
+      vedicSunsetDate,
+      vedicEndSunriseDate,
+      progress,
+      sunsetFrac,
       dinamanaMin,
       solarAltitudeDeg: currentAltDeg,
       isDaytime: currentAltDeg >= HORIZON,
