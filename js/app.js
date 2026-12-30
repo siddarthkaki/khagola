@@ -54,6 +54,17 @@ const STORAGE_AUTO_GEO_KEY = 'jyotisha.geoAuto.v1';
 const STORAGE_SCRIPT_KEY = 'jyotisha.script.v1';
 const STORAGE_LABEL_SCALE_KEY = 'jyotisha.labelScale.v1';
 const STORAGE_MASA_KEY = 'jyotisha.masaSystem.v1';
+const STORAGE_FEATURES_KEY = 'jyotisha.features.v1';
+
+const DEFAULT_FEATURES = {
+  labels: true,
+  rashis: true,
+  nakshatras: true,
+  nakStars: true,
+  nodes: true,
+  navagrahas: false,
+  stars: true,
+};
 
 const DEFAULT_LABEL_SCALES = {
   iast: 1.0,
@@ -80,9 +91,13 @@ const state = {
   ayanamsa: 'lahiri',
   masaSystem: 'amanta', // 'amanta' | 'purnimanta'
   topocentric: false,
-  showNavagrahas: false,
-  showRashis: true,
-  showNakshatras: true,
+  showLabels: DEFAULT_FEATURES.labels,
+  showNavagrahas: DEFAULT_FEATURES.navagrahas,
+  showRashis: DEFAULT_FEATURES.rashis,
+  showNakshatras: DEFAULT_FEATURES.nakshatras,
+  showNakStars: DEFAULT_FEATURES.nakStars,
+  showNodes: DEFAULT_FEATURES.nodes,
+  showStars: DEFAULT_FEATURES.stars,
   observer: { ...OBSERVER_PRESETS[0] },
   geoAutoPoll: false,
   geoWatchId: null,
@@ -199,8 +214,14 @@ async function init() {
     const nowEt = state.lsk.dateToEt(Date.now());
     state.et = clampEt(nowEt);
 
+    // Restore saved preferences & URL feature overrides before initial SPK prefetch
+    restoreLocationPreferences();
+
     progressEl.style.width = '82%';
-    const winTasks = [state.spk.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY)];
+    const initPlanetTargets = state.showNavagrahas ? state.spk.getClassicalPlanetTargets() : [];
+    const initSpkTargets = initPlanetTargets.length ? [3, 10, 301, 399, ...initPlanetTargets] : [3, 10, 301, 399];
+    const initSpan = state.showNavagrahas ? 130 * SEC_PER_DAY : 60 * SEC_PER_DAY;
+    const winTasks = [state.spk.ensureWindow(state.et - initSpan, state.et + initSpan, initSpkTargets)];
     if (state.pck) {
       winTasks.push(state.pck.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY));
     }
@@ -217,13 +238,13 @@ async function init() {
     }
 
     state.engine = new JyotishaEngine(state.spk, state.lsk, state.pck);
-    restoreLocationPreferences();
     state.scene = new PlanetariumScene($('planetarium-canvas'), state.scriptMode, getActiveLabelScale());
 
     populateStaticControls();
     bindEvents();
     applyScriptMode(state.scriptMode, false);
     syncMasaSystemUI();
+    applyFeatureTogglesToUI();
     // Keep the floating concept tip collapsed by default on compact mobile screens
     if (isMobileViewport()) {
       $('concept-hud').classList.add('collapsed');
@@ -663,9 +684,97 @@ function restoreLocationPreferences() {
         if (Number.isFinite(parsed.deva)) state.labelScales.deva = clampLabelScale(parsed.deva);
       }
     }
+    const savedFeatures = localStorage.getItem(STORAGE_FEATURES_KEY);
+    if (savedFeatures) {
+      const f = JSON.parse(savedFeatures);
+      if (f && typeof f === 'object') {
+        if (typeof f.labels === 'boolean') state.showLabels = f.labels;
+        if (typeof f.rashis === 'boolean') state.showRashis = f.rashis;
+        if (typeof f.nakshatras === 'boolean') state.showNakshatras = f.nakshatras;
+        if (typeof f.nakStars === 'boolean') state.showNakStars = f.nakStars;
+        if (typeof f.nodes === 'boolean') state.showNodes = f.nodes;
+        if (typeof f.navagrahas === 'boolean') state.showNavagrahas = f.navagrahas;
+        if (typeof f.stars === 'boolean') state.showStars = f.stars;
+        if (typeof f.topocentric === 'boolean') state.topocentric = f.topocentric;
+        if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
+      }
+    }
+    // Optional URL query parameter overrides (e.g. ?navagrahas=1&rashis=0&nodes=0&ay=raman&masa=purnimanta)
+    const params = new URLSearchParams(window.location.search);
+    const parseBoolParam = (key) => {
+      const v = params.get(key);
+      if (v === null) return null;
+      return v === '1' || v === 'true' || v === 'on';
+    };
+    const qLabels = parseBoolParam('labels');
+    if (qLabels !== null) state.showLabels = qLabels;
+    const qRashis = parseBoolParam('rashis');
+    if (qRashis !== null) state.showRashis = qRashis;
+    const qNak = parseBoolParam('nakshatras');
+    if (qNak !== null) state.showNakshatras = qNak;
+    const qNakStars = parseBoolParam('nakStars');
+    if (qNakStars !== null) state.showNakStars = qNakStars;
+    const qNodes = parseBoolParam('nodes');
+    if (qNodes !== null) state.showNodes = qNodes;
+    const qNav = parseBoolParam('navagrahas');
+    if (qNav !== null) state.showNavagrahas = qNav;
+    const qStars = parseBoolParam('stars');
+    if (qStars !== null) state.showStars = qStars;
+    const qTopo = parseBoolParam('topocentric');
+    if (qTopo !== null) state.topocentric = qTopo;
+    const qAy = params.get('ay');
+    if (qAy && AYANAMSA_SYSTEMS[qAy]) state.ayanamsa = qAy;
+    const qMasa = params.get('masa');
+    if (qMasa === 'amanta' || qMasa === 'purnimanta') state.masaSystem = qMasa;
   } catch {
     // Ignore storage errors
   }
+}
+
+function saveFeaturePreferences() {
+  try {
+    localStorage.setItem(STORAGE_FEATURES_KEY, JSON.stringify({
+      labels: state.showLabels,
+      rashis: state.showRashis,
+      nakshatras: state.showNakshatras,
+      nakStars: state.showNakStars,
+      nodes: state.showNodes,
+      navagrahas: state.showNavagrahas,
+      stars: state.showStars,
+      topocentric: state.topocentric,
+      ayanamsa: state.ayanamsa,
+    }));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function applyFeatureTogglesToUI() {
+  setLabelsVisibleUI(state.showLabels, false);
+  setRashisVisibleUI(state.showRashis, false);
+  setNakshatrasVisibleUI(state.showNakshatras, false);
+  setNakAsterismsVisibleUI(state.showNakStars, false);
+  setNodesVisibleUI(state.showNodes, false);
+  setStarsVisibleUI(state.showStars, false);
+  if (state.scene) state.scene.setNavagrahasVisible(state.showNavagrahas);
+  if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = state.showNavagrahas;
+  if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = state.showNavagrahas;
+  if ($('chk-navagrahas-almanac')) $('chk-navagrahas-almanac').checked = state.showNavagrahas;
+  if ($('ayanamsa-select')) $('ayanamsa-select').value = state.ayanamsa;
+  if ($('chk-topocentric')) $('chk-topocentric').checked = state.topocentric;
+}
+
+async function resetFeatureToggles() {
+  state.showLabels = DEFAULT_FEATURES.labels;
+  state.showRashis = DEFAULT_FEATURES.rashis;
+  state.showNakshatras = DEFAULT_FEATURES.nakshatras;
+  state.showNakStars = DEFAULT_FEATURES.nakStars;
+  state.showNodes = DEFAULT_FEATURES.nodes;
+  state.showNavagrahas = DEFAULT_FEATURES.navagrahas;
+  state.showStars = DEFAULT_FEATURES.stars;
+  applyFeatureTogglesToUI();
+  saveFeaturePreferences();
+  refreshFrame(false, true);
 }
 
 function clampLabelScale(val) {
@@ -705,28 +814,50 @@ function setLabelScale(scale, persist = true) {
   }
 }
 
-function setLabelsVisibleUI(visible) {
+function setLabelsVisibleUI(visible, persist = true) {
   const show = Boolean(visible);
+  state.showLabels = show;
   if (state.scene) state.scene.setLabelsVisible(show);
   if ($('btn-labels')) $('btn-labels').classList.toggle('active', show);
   if ($('chk-labels-pop')) $('chk-labels-pop').checked = show;
   if ($('chk-labels-panel')) $('chk-labels-panel').checked = show;
+  if (persist) saveFeaturePreferences();
 }
 
-function setRashisVisibleUI(visible) {
+function setRashisVisibleUI(visible, persist = true) {
   const show = Boolean(visible);
   state.showRashis = show;
   if (state.scene) state.scene.setRashisVisible(show);
   if ($('chk-rashis-pop')) $('chk-rashis-pop').checked = show;
   if ($('chk-rashis-panel')) $('chk-rashis-panel').checked = show;
+  if (persist) saveFeaturePreferences();
 }
 
-function setNakshatrasVisibleUI(visible) {
+function setNakshatrasVisibleUI(visible, persist = true) {
   const show = Boolean(visible);
   state.showNakshatras = show;
   if (state.scene) state.scene.setNakshatrasVisible(show);
   if ($('chk-nakshatras-pop')) $('chk-nakshatras-pop').checked = show;
   if ($('chk-nakshatras-panel')) $('chk-nakshatras-panel').checked = show;
+  if (persist) saveFeaturePreferences();
+}
+
+function setNodesVisibleUI(visible, persist = true) {
+  const show = Boolean(visible);
+  state.showNodes = show;
+  if (state.scene) state.scene.setNodesVisible(show);
+  if ($('chk-nodes-pop')) $('chk-nodes-pop').checked = show;
+  if ($('chk-nodes-panel')) $('chk-nodes-panel').checked = show;
+  if (persist) saveFeaturePreferences();
+}
+
+function setStarsVisibleUI(visible, persist = true) {
+  const show = Boolean(visible);
+  state.showStars = show;
+  if (state.scene) state.scene.setStarfieldVisible(show);
+  if ($('chk-stars-pop')) $('chk-stars-pop').checked = show;
+  if ($('chk-stars-panel')) $('chk-stars-panel').checked = show;
+  if (persist) saveFeaturePreferences();
 }
 
 function syncMasaSystemUI() {
@@ -746,20 +877,23 @@ function setMasaSystemUI(sys) {
   refreshFrame(false, true);
 }
 
-function setNakAsterismsVisibleUI(visible) {
+function setNakAsterismsVisibleUI(visible, persist = true) {
   const show = Boolean(visible);
+  state.showNakStars = show;
   if (state.scene) state.scene.setNakAsterismsVisible(show);
   if ($('chk-nak-stars-pop')) $('chk-nak-stars-pop').checked = show;
   if ($('chk-nak-stars-panel')) $('chk-nak-stars-panel').checked = show;
+  if (persist) saveFeaturePreferences();
 }
 
-async function setNavagrahasVisibleUI(visible) {
+async function setNavagrahasVisibleUI(visible, persist = true) {
   const show = Boolean(visible);
   state.showNavagrahas = show;
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = show;
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = show;
   if ($('chk-navagrahas-almanac')) $('chk-navagrahas-almanac').checked = show;
   if (state.scene) state.scene.setNavagrahasVisible(show);
+  if (persist) saveFeaturePreferences();
   if (show) {
     await ensureWindowAround(state.et);
   }
@@ -1160,6 +1294,13 @@ function bindEvents() {
   $('chk-navagrahas-pop')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-navagrahas-panel')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-navagrahas-almanac')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
+  $('chk-nodes-pop')?.addEventListener('change', (e) => setNodesVisibleUI(e.target.checked));
+  $('chk-nodes-panel')?.addEventListener('change', (e) => setNodesVisibleUI(e.target.checked));
+  $('chk-stars-pop')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));
+  $('chk-stars-panel')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));
+  document.querySelectorAll('[data-features-reset]').forEach((btn) => {
+    btn.addEventListener('click', () => resetFeatureToggles());
+  });
 
   document.querySelectorAll('.masa-btn').forEach((btn) => {
     btn.addEventListener('click', () => setMasaSystemUI(btn.dataset.masaSystem));
@@ -1315,6 +1456,7 @@ function bindEvents() {
   // Ayanamsa selector
   $('ayanamsa-select').addEventListener('change', (e) => {
     state.ayanamsa = e.target.value;
+    saveFeaturePreferences();
     refreshFrame(true, true);
   });
 
@@ -1392,6 +1534,7 @@ function bindEvents() {
 
   $('chk-topocentric').addEventListener('change', (e) => {
     state.topocentric = e.target.checked;
+    saveFeaturePreferences();
     refreshFrame(true, true);
   });
 

@@ -471,6 +471,8 @@ export class PlanetariumScene {
     this.showLabels = true;
     this.showRashis = true;
     this.showNakshatras = true;
+    this.showNodes = true;
+    this.showStarfield = true;
     this.showLunarPlane = true;
     this.showNakAsterisms = true;
     this.showNavagrahas = false;
@@ -1062,6 +1064,18 @@ export class PlanetariumScene {
     }
   }
 
+  setNodesVisible(visible) {
+    this.showNodes = Boolean(visible);
+    if (this.nodesGroup) this.nodesGroup.visible = this.showNodes;
+    if (this.rahuLabel) this.rahuLabel.visible = this.showLabels && this.showNodes;
+    if (this.ketuLabel) this.ketuLabel.visible = this.showLabels && this.showNodes;
+  }
+
+  setStarfieldVisible(visible) {
+    this.showStarfield = Boolean(visible);
+    if (this.stars) this.stars.visible = this.showStarfield;
+  }
+
   _initNavagrahas() {
     // 5 classical visible planets (budhaḥ, śukraḥ, maṅgalaḥ, bṛhaspatiḥ, śaniḥ)
     // Hidden by default to keep the Sun/Moon pañcāṅgam diagram uncluttered.
@@ -1517,11 +1531,11 @@ export class PlanetariumScene {
 
   setLabelsVisible(visible) {
     this.showLabels = visible;
-    this.rahuLabel.visible = visible;
-    this.ketuLabel.visible = visible;
+    this.rahuLabel.visible = visible && this.showNodes;
+    this.ketuLabel.visible = visible && this.showNodes;
     this.vernalLabel.visible = visible;
     this.siderealZeroLabel.visible = visible;
-    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible;
+    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras;
     if (this.planetItems) {
       this.planetItems.forEach((item) => { item.label.visible = visible; });
     }
