@@ -638,12 +638,12 @@ export class PlanetariumScene {
   }
 
   _initEarth() {
-    // Tilt container aligns Earth's equatorial axis (+Y) at 23.44° to North Ecliptic Pole (+Y)
-    // Toward Tropical lon 90° (Summer Solstice, Three.js -Z): rotate around +X by -obliquity!
-    // Check: Equatorial pole in Ecliptic coords is (0, -sin(eps), cos(eps)) -> Three.js (0, cos(eps), +sin(eps)).
-    // Rotating (0,1,0) around +X by +eps gives (0, cos(eps), +sin(eps))!
+    // Tilt container aligns Earth's North Pole (+Y) at 23.44° to North Ecliptic Pole (+Y):
+    // In True Ecliptic of Date, North Geographic Pole is (0, +sin(eps), cos(eps))
+    // -> Three.js (x, z, -y) = (0, cos(eps), -sin(eps)), tilted toward Summer Solstice (-Z)
+    // and AWAY from Winter Solstice (+Z): rotate around +X by -obliquity!
     this.earthTiltGroup = new THREE.Group();
-    this.earthTiltGroup.rotation.x = 23.4393 * DEG2RAD;
+    this.earthTiltGroup.rotation.x = -23.4393 * DEG2RAD;
     this.scene.add(this.earthTiltGroup);
 
     this.earthSpinGroup = new THREE.Group();
@@ -1642,7 +1642,7 @@ export class PlanetariumScene {
         this.lastStarfieldEt = snap.et;
       }
     }
-    this.earthTiltGroup.rotation.x = snap.obliquityDeg * DEG2RAD;
+    this.earthTiltGroup.rotation.x = -snap.obliquityDeg * DEG2RAD;
     // Rotate Earth around its polar axis (+Y) by +GAST so Greenwich meridian aligns with GAST RA
     this.earthSpinGroup.rotation.y = snap.gastDeg * DEG2RAD;
 
