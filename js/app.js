@@ -86,6 +86,8 @@ const state = {
   direction: 1, // +1 forward, -1 reverse
   speedSecPerSec: 86400, // default 1 day/sec
   focusMode: 'overview',
+  activeTab: 'panchanga',
+  urlTabOverride: null,
   scriptMode: 'iast', // 'deva' | 'iast'
   labelScales: { ...DEFAULT_LABEL_SCALES },
   ayanamsa: 'lahiri',
@@ -252,9 +254,11 @@ async function init() {
       syncMobileSheetLayout(false);
     }
     updateSpiceBadge();
-    setFocusMode('overview', false);
+    setFocusMode(state.focusMode, false);
+    const initialTab = state.urlTabOverride || (state.focusMode === 'nodes' ? 'navagrahas' : 'panchanga');
+    switchTab(initialTab);
     refreshFrame(true);
-    initAutoGeolocation();
+    if (!state.urlLocOverride) initAutoGeolocation();
 
     progressEl.style.width = '100%';
     setTimeout(() => {
@@ -263,7 +267,7 @@ async function init() {
     }, 180);
 
     // Expose debug handle for automated verification
-    window.__JYOTISHA__ = { state, jumpToUtcIso, refreshFrame, setMobileSheetHeight, setLabelScale };
+    window.__JYOTISHA__ = { state, jumpToUtcIso, refreshFrame, setMobileSheetHeight, setLabelScale, buildPermalinkUrl };
 
     state.lastFrameMs = performance.now();
     requestAnimationFrame(animate);
@@ -702,13 +706,70 @@ function restoreLocationPreferences() {
         if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
       }
     }
-    // Optional URL query parameter overrides (e.g. ?navagrahas=1&rashis=0&nodes=0&ay=tropical&masa=purnimanta)
+    // Optional URL permalink & feature overrides (e.g. ?t=2024-04-08T18:18Z&loc=ujjain&mode=nodes&ay=lahiri)
     const params = new URLSearchParams(window.location.search);
     const parseBoolParam = (key) => {
       const v = params.get(key);
       if (v === null) return null;
       return v === '1' || v === 'true' || v === 'on';
     };
+    const qTime = params.get('t');
+    if (qTime && state.lsk) {
+      try {
+        const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/i.test(qTime)
+          ? qTime.replace(/Z$/i, ':00Z')
+          : qTime;
+        const parsedMs = Date.parse(normalized);
+        if (Number.isFinite(parsedMs)) {
+          state.et = clampEt(state.lsk.dateToEt(parsedMs));
+        }
+      } catch {
+        // Ignore invalid ?t= parameter
+      }
+    }
+    const qLoc = params.get('loc');
+    if (qLoc) {
+      const preset = OBSERVER_PRESETS.find((p) => p.id.toLowerCase() === qLoc.toLowerCase());
+      if (preset) {
+        state.observer = { ...preset };
+        state.urlLocOverride = true;
+      } else {
+        const m = qLoc.match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+        if (m) {
+          const lat = Math.max(-66, Math.min(66, parseFloat(m[1])));
+          const lon = Math.max(-180, Math.min(180, parseFloat(m[2])));
+          if (Number.isFinite(lat) && Number.isFinite(lon)) {
+            const qTz = params.get('tz') || null;
+            const qName = params.get('locName') || `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+            const approxTzMin = Math.round(lon / 15) * 60;
+            const sign = approxTzMin >= 0 ? '+' : '−';
+            state.observer = {
+              id: 'custom',
+              name: qName,
+              short: qName.slice(0, 14),
+              lat,
+              lon,
+              tz: qTz,
+              tzOffsetMin: approxTzMin,
+              tzLabel: `UTC${sign}${Math.abs(approxTzMin / 60)}`,
+            };
+            state.urlLocOverride = true;
+          }
+        }
+      }
+    }
+    const qMode = params.get('mode');
+    if (qMode && CONCEPT_TIPS[qMode]) {
+      state.focusMode = qMode;
+    }
+    const qTab = params.get('tab');
+    if (qTab && ['panchanga', 'navagrahas', 'controls', 'guide'].includes(qTab)) {
+      state.urlTabOverride = qTab;
+    }
+    const qScript = params.get('script');
+    if (qScript === 'deva' || qScript === 'iast') {
+      state.scriptMode = qScript;
+    }
     const qLabels = parseBoolParam('labels');
     if (qLabels !== null) state.showLabels = qLabels;
     const qRashis = parseBoolParam('rashis');
@@ -731,6 +792,86 @@ function restoreLocationPreferences() {
     if (qMasa === 'amanta' || qMasa === 'purnimanta') state.masaSystem = qMasa;
   } catch {
     // Ignore storage errors
+  }
+}
+
+function buildPermalinkUrl() {
+  const url = new URL(window.location.href);
+  url.search = '';
+  const p = url.searchParams;
+  const isoMin = state.lsk.etToDate(state.et).toISOString().slice(0, 16) + 'Z';
+  p.set('t', isoMin);
+
+  const obs = state.observer;
+  const matchedPreset = OBSERVER_PRESETS.find((pr) => pr.id === obs.id && Math.abs(pr.lat - obs.lat) < 0.001 && Math.abs(pr.lon - obs.lon) < 0.001);
+  if (matchedPreset) {
+    p.set('loc', matchedPreset.id);
+  } else {
+    p.set('loc', `${obs.lat.toFixed(4)},${obs.lon.toFixed(4)}`);
+    if (obs.tz) p.set('tz', obs.tz);
+  }
+  p.set('mode', state.focusMode);
+  const defaultTabForMode = state.focusMode === 'nodes' ? 'navagrahas' : 'panchanga';
+  if (state.activeTab && state.activeTab !== defaultTabForMode) {
+    p.set('tab', state.activeTab);
+  }
+  p.set('ay', state.ayanamsa);
+  if (state.masaSystem !== 'amanta') p.set('masa', state.masaSystem);
+  if (state.scriptMode !== 'iast') p.set('script', state.scriptMode);
+  if (state.topocentric) p.set('topocentric', '1');
+  if (state.showLabels !== DEFAULT_FEATURES.labels) p.set('labels', state.showLabels ? '1' : '0');
+  if (state.showRashis !== DEFAULT_FEATURES.rashis) p.set('rashis', state.showRashis ? '1' : '0');
+  if (state.showNakshatras !== DEFAULT_FEATURES.nakshatras) p.set('nakshatras', state.showNakshatras ? '1' : '0');
+  if (state.showNakStars !== DEFAULT_FEATURES.nakStars) p.set('nakStars', state.showNakStars ? '1' : '0');
+  if (state.showNodes !== DEFAULT_FEATURES.nodes) p.set('nodes', state.showNodes ? '1' : '0');
+  if (state.showNavagrahas !== DEFAULT_FEATURES.navagrahas) p.set('navagrahas', state.showNavagrahas ? '1' : '0');
+  if (state.showStars !== DEFAULT_FEATURES.stars) p.set('stars', state.showStars ? '1' : '0');
+  return url.toString();
+}
+
+async function copyPermalink() {
+  const link = buildPermalinkUrl();
+  try {
+    window.history.replaceState(null, '', link);
+  } catch {
+    // Ignore history restrictions
+  }
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(link);
+      copied = true;
+    }
+  } catch {
+    // Fallback below
+  }
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = link;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      copied = true;
+    } catch {
+      // Ignore fallback failure
+    }
+  }
+  const btn = $('btn-share-link');
+  if (btn) {
+    const prev = btn.textContent;
+    btn.textContent = copied ? '✓' : '🔗';
+    btn.classList.add('active');
+    btn.title = copied ? `Copied permalink: ${link}` : link;
+    clearTimeout(btn._resetTimer);
+    btn._resetTimer = setTimeout(() => {
+      btn.textContent = prev || '🔗';
+      btn.classList.remove('active');
+      btn.title = 'Copy shareable permalink for current date, location & view';
+    }, 2000);
   }
 }
 
@@ -1212,13 +1353,15 @@ async function applyPreset(presetId) {
 }
 
 function switchTab(tabId) {
+  const safeId = $(`tab-${tabId}`) ? tabId : 'panchanga';
+  state.activeTab = safeId;
   document.querySelectorAll('.panel-tab').forEach((t) => {
-    const active = t.dataset.tab === tabId;
+    const active = t.dataset.tab === safeId;
     t.classList.toggle('active', active);
     t.setAttribute('aria-selected', String(active));
   });
   document.querySelectorAll('.tab-pane').forEach((p) => {
-    p.classList.toggle('active', p.id === `tab-${tabId}`);
+    p.classList.toggle('active', p.id === `tab-${safeId}`);
   });
   const scroller = document.querySelector('.panel-scroll');
   if (scroller) scroller.scrollTop = 0;
@@ -1328,6 +1471,9 @@ function bindEvents() {
     $('inspector-panel').classList.toggle('collapsed');
     setTimeout(() => state.scene.resize(), 220);
   });
+
+  // Shareable permalink button (🔗)
+  $('btn-share-link')?.addEventListener('click', () => copyPermalink());
 
   // Searchable Glossary quick-open (?) + live search + category filters + 3D focus links
   $('btn-open-glossary')?.addEventListener('click', () => {

@@ -52,7 +52,7 @@ See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the f
 - **Optional *navagrahāḥ* Toggle (5 Classical Planets — *budhaḥ*, *śukraḥ*, *maṅgalaḥ*, *bṛhaspatiḥ*, *śaniḥ*)**
   - Off by default (0 extra SPK bytes fetched on startup); toggling ON streams all five visible planets on demand from `de432s.bsp`, rendering 3D positions (with Saturn's rings and ecliptic drop-lines), live geocentric trajectory trails highlighting retrograde loops (*vakragatiḥ*), classical *sūryasiddhāntaḥ* combustion (*astamayaḥ*), and close conjunctions (*grahayutiḥ*).
 - **Desktop & Mobile Responsive**
-  - Interactive Three.js WebGL planetarium (orbit/pinch-zoom, top-down/3D/edge-on camera presets) with a collapsible desktop inspector, expandable mobile bottom sheet, DST-aware IANA timezones, sunrise-anchored *Udaya-Tithiḥ*, WGS-84 topocentric parallax, and manual or auto-polled location.
+  - Interactive Three.js WebGL planetarium (orbit/pinch-zoom, top-down/3D/edge-on camera presets) with a collapsible desktop inspector, expandable mobile bottom sheet, DST-aware IANA timezones, sunrise-anchored *Udaya-Tithiḥ*, WGS-84 topocentric parallax, manual or auto-polled location, and 1-click **shareable permalink URLs** (`?t=...&loc=...&mode=...&ay=...`).
 
 ## Classical Sources & Mathematical Documentation
 
