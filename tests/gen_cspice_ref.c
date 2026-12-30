@@ -27,6 +27,7 @@ static void dump_epoch(const char *utc, int has_pck, int is_last) {
     SpiceDouble st_m_lts[6],  lt_m_lts;
     SpiceDouble st_s_none[6], lt_s_none;
     SpiceDouble st_s_lts[6],  lt_s_lts;
+    SpiceDouble st_mer[6], st_ven[6], st_mar[6], st_jup[6], st_sat[6], lt_p;
     SpiceDouble m_true_eq[3][3], m_mean_ecl[3][3], m_itrf[3][3];
     SpiceDouble sun_teq[3], moon_teq[3];
 
@@ -35,6 +36,11 @@ static void dump_epoch(const char *utc, int has_pck, int is_last) {
     spkezr_c("MOON", et, "J2000", "LT+S", "EARTH", st_m_lts,  &lt_m_lts);
     spkezr_c("SUN",  et, "J2000", "NONE", "EARTH", st_s_none, &lt_s_none);
     spkezr_c("SUN",  et, "J2000", "LT+S", "EARTH", st_s_lts,  &lt_s_lts);
+    spkezr_c("MERCURY", et, "J2000", "LT+S", "EARTH", st_mer, &lt_p);
+    spkezr_c("VENUS",   et, "J2000", "LT+S", "EARTH", st_ven, &lt_p);
+    spkezr_c("MARS BARYCENTER",    et, "J2000", "LT+S", "EARTH", st_mar, &lt_p);
+    spkezr_c("JUPITER BARYCENTER", et, "J2000", "LT+S", "EARTH", st_jup, &lt_p);
+    spkezr_c("SATURN BARYCENTER",  et, "J2000", "LT+S", "EARTH", st_sat, &lt_p);
 
     pxform_c("J2000", "KHAGOLA_TRUE_EQ",  et, m_true_eq);
     pxform_c("J2000", "KHAGOLA_MEAN_ECL", et, m_mean_ecl);
@@ -54,6 +60,11 @@ static void dump_epoch(const char *utc, int has_pck, int is_last) {
            st_s_lts[0], st_s_lts[1], st_s_lts[2], st_s_lts[3], st_s_lts[4], st_s_lts[5]);
     printf("    \"moon_lt\": %.10f,\n", lt_m_lts);
     printf("    \"sun_lt\": %.10f,\n", lt_s_lts);
+    printf("    \"mercury_lts\": [%.10f, %.10f, %.10f],\n", st_mer[0], st_mer[1], st_mer[2]);
+    printf("    \"venus_lts\":   [%.10f, %.10f, %.10f],\n", st_ven[0], st_ven[1], st_ven[2]);
+    printf("    \"mars_lts\":    [%.10f, %.10f, %.10f],\n", st_mar[0], st_mar[1], st_mar[2]);
+    printf("    \"jupiter_lts\": [%.10f, %.10f, %.10f],\n", st_jup[0], st_jup[1], st_jup[2]);
+    printf("    \"saturn_lts\":  [%.10f, %.10f, %.10f],\n", st_sat[0], st_sat[1], st_sat[2]);
     printf("    \"sun_true_eq_lts\":  [%.10f, %.10f, %.10f],\n", sun_teq[0], sun_teq[1], sun_teq[2]);
     printf("    \"moon_true_eq_lts\": [%.10f, %.10f, %.10f],\n", moon_teq[0], moon_teq[1], moon_teq[2]);
     print_mat("j2000_to_true_eq",  m_true_eq,  1);

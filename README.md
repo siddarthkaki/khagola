@@ -20,8 +20,8 @@ Three automated browser verification suites validate the SPICE kernel math, end-
 
 1. **SPICE Ephemeris Reader vs. Official NASA CSPICE N0067**
    - Open **http://127.0.0.1:8090/tests/verify-spice.html**
-   - Compares `js/spice-reader.js` and `js/jyotisha-engine.js` against ground-truth vectors, `pxform_c("J2000", "ITRF93")` matrices, dynamic IAU 1976/1980 frames, and Ujjain solar altitudes in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c` + `tests/dynamic_frames.tf`) across 7 epochs (1975–2027):
-     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″`, `J2000 → ITRF93` PCK matrix error `≤ 2.8 × 10⁻¹⁵`, and True Equator of Date precession/nutation error `≤ 0.032″` (`7/7 SPK + 7/7 PCK/Frame PASS`).
+   - Compares `js/spice-reader.js` and `js/jyotisha-engine.js` against ground-truth vectors (Sun, Moon, and all 5 classical planets), `pxform_c("J2000", "ITRF93")` matrices, dynamic IAU 1976/1980 frames, and Ujjain solar altitudes in `tests/cspice_reference.json` generated from official NASA `cspice.a` (`tests/gen_cspice_ref.c` + `tests/dynamic_frames.tf`) across 7 epochs (1975–2027):
+     - `|ΔET| ≤ 3.1 × 10⁻¹¹ s`, geometric position error `< 10⁻⁷ km`, apparent direction error `< 0.005″` (Sun, Moon, & 5 classical planets), `J2000 → ITRF93` PCK matrix error `≤ 2.8 × 10⁻¹⁵`, and True Equator of Date precession/nutation error `≤ 0.030″` (`7/7 SPK + 7/7 PCK/Frame + 7/7 Navagraha PASS`).
 2. **End-to-End Pañcāṅgam, Saṅkrāntiḥ & Sunrise vs. Published Drik Panchang / TimeAndDate**
    - Open **http://127.0.0.1:8090/tests/verify-panchanga.html**
    - Validates 24 benchmarks across multiple dates and cities (2024-04-08 solar eclipse, 2025-03-14 lunar eclipse, 2026-01-14 Makarasaṅkrāntiḥ; New Delhi, Ujjain, Austin):
@@ -47,6 +47,8 @@ See **[SIDDHANTA.md](SIDDHANTA.md#7-independent-verification-suites)** for the f
 - **27 Nakṣatrāṇi, 12 Rāśayaḥ, Real Yogatārāḥ Stars & Ayanāṁśaḥ Comparison**
   - Interactive 3D celestial sphere ring with live Ayanāṁśaḥ switching (**Lahiri / Citrapakṣaḥ**, **B. V. Raman**, **Fagan–Bradley**, and **Tropical Sāyanam 0°**) showing the ~24.2° precession arc against the Vernal Equinox.
   - Plots all **27 real *yogatārāḥ* junction stars** and their **classical Vedic *nakṣatram* star groups** (97 stars from the **ESA Hipparcos Catalogue** `I/311/hip2` & `I/239/hip_main`, e.g., *kṛttikā*, *rohiṇī*, *hastaḥ*, *mūlam*, *śravaṇaḥ*, *dhaniṣṭhā*) with epoch proper motion and precession, anchored along the outer *nakṣatram* rim with 3D ecliptic latitude drop-lines and active Sun/Moon asterism highlighting.
+- **Optional *navagrahāḥ* Toggle (5 Classical Planets — *budhaḥ*, *śukraḥ*, *maṅgalaḥ*, *bṛhaspatiḥ*, *śaniḥ*)**
+  - Off by default (0 extra SPK bytes fetched on startup); toggling ON streams all five visible planets on demand from `de432s.bsp`, rendering 3D positions (with Saturn's rings and ecliptic drop-lines), live geocentric trajectory trails highlighting retrograde loops (*vakragatiḥ*), classical *sūryasiddhāntaḥ* combustion (*astamayaḥ*), and close conjunctions (*grahayutiḥ*).
 - **Desktop & Mobile Responsive**
   - Interactive Three.js WebGL planetarium (orbit/pinch-zoom, top-down/3D/edge-on camera presets) with a collapsible desktop inspector, expandable mobile bottom sheet, DST-aware IANA timezones, sunrise-anchored *Udaya-Tithiḥ*, WGS-84 topocentric parallax, and manual or auto-polled location.
 

@@ -1198,6 +1198,123 @@ input[type="range"] {
   line-height: 1.5;
 }
 
+/* Optional Navagraha (5 Classical Planets) Card */
+.navagraha-card {
+  gap: 8px;
+}
+
+.navagraha-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.navagraha-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.graha-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.graha-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+  flex-shrink: 0;
+}
+
+.graha-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.graha-name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.graha-en {
+  font-weight: 500;
+  font-size: 0.70rem;
+  color: var(--text-dim);
+}
+
+.graha-pos {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.graha-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.graha-speed {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-dim);
+}
+
+.graha-badge-row {
+  display: flex;
+  gap: 4px;
+}
+
+.graha-tag {
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  letter-spacing: 0.02em;
+}
+
+.graha-tag.retro {
+  color: #ff8c9a;
+  background: rgba(255, 107, 122, 0.16);
+  border: 1px solid rgba(255, 107, 122, 0.42);
+}
+
+.graha-tag.combust {
+  color: #ffd070;
+  background: rgba(246, 185, 76, 0.16);
+  border: 1px solid rgba(246, 185, 76, 0.42);
+}
+
+.navagraha-conj {
+  font-size: 0.71rem;
+  color: #a8e4ff;
+  background: rgba(72, 210, 255, 0.10);
+  border: 1px solid rgba(72, 210, 255, 0.28);
+  border-radius: 7px;
+  padding: 6px 8px;
+  line-height: 1.4;
+}
+
 .spice-actions {
   display: flex;
   gap: 8px;

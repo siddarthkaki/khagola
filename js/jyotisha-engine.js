@@ -145,6 +145,17 @@ export const YOGAS = Object.freeze([
   { name: 'vaidhṛtiḥ',  deva: 'वैधृतिः' },
 ]);
 
+// 5 classical visible planets (pañcatārāgrahāḥ) completing the navagrahāḥ
+// alongside Sun (sūryaḥ), Moon (candraḥ), rāhuḥ ☊, and ketuḥ ☋.
+// Classical combustion (astamayaḥ) orbs follow sūrya-siddhāntaḥ Ch. 9 (udayāstādhikāraḥ).
+export const CLASSICAL_PLANETS = Object.freeze([
+  { id: 'mercury', target: 'MERCURY', name: 'budhaḥ',      deva: 'बुधः',       en: 'Mercury', color: '#c8bfb0', hex: 0xc8bfb0, radius: 0.11, orbitR: 3.42, astaDirectDeg: 14, astaRetroDeg: 12, trailDays: 35 },
+  { id: 'venus',   target: 'VENUS',   name: 'śukraḥ',      deva: 'शुक्रः',      en: 'Venus',   color: '#fff0c8', hex: 0xfff0c8, radius: 0.16, orbitR: 3.92, astaDirectDeg: 10, astaRetroDeg: 8,  trailDays: 55 },
+  { id: 'mars',    target: 'MARS',    name: 'maṅgalaḥ',    deva: 'मङ्गलः',     en: 'Mars',    color: '#e86848', hex: 0xe86848, radius: 0.13, orbitR: 5.34, astaDirectDeg: 17, astaRetroDeg: 17, trailDays: 65 },
+  { id: 'jupiter', target: 'JUPITER', name: 'bṛhaspatiḥ',  deva: 'बृहस्पतिः',  en: 'Jupiter', color: '#e5b97b', hex: 0xe5b97b, radius: 0.21, orbitR: 5.60, astaDirectDeg: 11, astaRetroDeg: 11, trailDays: 100 },
+  { id: 'saturn',  target: 'SATURN',  name: 'śaniḥ',       deva: 'शनिः',       en: 'Saturn',  color: '#dfd19e', hex: 0xdfd19e, radius: 0.16, orbitR: 5.83, astaDirectDeg: 15, astaRetroDeg: 15, trailDays: 120 },
+]);
+
 const CHARA_KARANAS = [
   { name: 'bavaḥ',    deva: 'बवः',    kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
   { name: 'bālavaḥ',  deva: 'बालवः',  kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
@@ -679,6 +690,15 @@ export class JyotishaEngine {
       };
     }
 
+    // 6. Optional 5 classical visible planets (pañcatārāgrahāḥ -> full navagrahāḥ)
+    let planets = null;
+    let conjunctions = [];
+    if (options.includePlanets) {
+      const pRes = this.computePlanets(et, ayanamsaDeg, eop, sunGeo.lonDeg, moonGeo.lonDeg);
+      planets = pRes.planets;
+      conjunctions = pRes.conjunctions;
+    }
+
     return {
       et,
       dateUtc,
@@ -694,6 +714,8 @@ export class JyotishaEngine {
       gastDeg: getGASTDeg(dateUtc, et, eop, this.pck),
       localTime: solarDay.localTime,
       udaya,
+      planets,
+      conjunctions,
       sun: {
         ...sunF,
         unitEcl: uSun,
@@ -771,6 +793,121 @@ export class JyotishaEngine {
         vasara: solarDay,
       },
     };
+  }
+
+  /**
+   * Compute apparent (LT+S) geocentric positions, retrograde motion (vakragatiḥ),
+   * combustion (astamayaḥ), and close conjunctions (grahayutiḥ) for the 5 classical planets.
+   */
+  computePlanets(et, ayanamsaDeg, eop, sunLonTropDeg, moonLonTropDeg) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const planetTargets = this.spk.getClassicalPlanetTargets();
+    const nakWidth = 360 / 27;
+    const dtVel = 6 * 3600; // ±6 hours central finite difference for apparent ecliptic speed
+    const planets = [];
+
+    if (!planetTargets.length || !this.spk.isCached(et, planetTargets)) {
+      return { planets: [], conjunctions: [] };
+    }
+
+    const canDiff =
+      et - dtVel > minEt + 60 && et + dtVel < maxEt - 60 &&
+      this.spk.isCached(et - dtVel, planetTargets) &&
+      this.spk.isCached(et + dtVel, planetTargets) &&
+      this.spk.isCached(et - dtVel) &&
+      this.spk.isCached(et + dtVel);
+    const eopPrev = canDiff ? getEarthOrientationParams(et - dtVel) : null;
+    const eopNext = canDiff ? getEarthOrientationParams(et + dtVel) : null;
+
+    for (const p of CLASSICAL_PLANETS) {
+      const app = this.spk.spkezr(p.target, et, 'LT+S', 'EARTH');
+      const f = j2000ToFrames(app.state.slice(0, 3), eop);
+      const uEcl = [f.ecl[0] / f.distKm, f.ecl[1] / f.distKm, f.ecl[2] / f.distKm];
+      const lonSidDeg = mod360(f.lonDeg - ayanamsaDeg);
+      const rashi = RASHIS[Math.min(11, Math.floor(lonSidDeg / 30))];
+      const nakFloat = lonSidDeg / nakWidth;
+      const nakIdx = Math.min(26, Math.floor(nakFloat));
+      const pada = Math.min(4, Math.floor((nakFloat - nakIdx) * 4) + 1);
+
+      let speedDegPerDay = 0;
+      if (canDiff) {
+        const fPrev = j2000ToFrames(this.spk.spkezr(p.target, et - dtVel, 'LT+S', 'EARTH').state.slice(0, 3), eopPrev);
+        const fNext = j2000ToFrames(this.spk.spkezr(p.target, et + dtVel, 'LT+S', 'EARTH').state.slice(0, 3), eopNext);
+        speedDegPerDay = shortestAngleDeg(fNext.lonDeg, fPrev.lonDeg) / ((2 * dtVel) / SEC_PER_DAY);
+      }
+
+      const isRetrograde = speedDegPerDay < 0;
+      const elongFromSunDeg = Math.abs(shortestAngleDeg(f.lonDeg, sunLonTropDeg));
+      const astaOrb = isRetrograde ? p.astaRetroDeg : p.astaDirectDeg;
+      const isCombust = elongFromSunDeg <= astaOrb;
+
+      planets.push({
+        ...p,
+        ...f,
+        unitEcl: uEcl,
+        lonSidDeg,
+        distAU: f.distKm / AU_KM,
+        ltSec: app.lt,
+        rashi,
+        rashiDeg: lonSidDeg % 30,
+        nakshatra: NAKSHATRAS[nakIdx],
+        pada,
+        speedDegPerDay,
+        isRetrograde,
+        elongFromSunDeg,
+        isCombust,
+      });
+    }
+
+    // Detect close ecliptic conjunctions (grahayutiḥ, < 3° separation) among classical planets + Sun/Moon
+    const bodies = [
+      { name: 'sūryaḥ', deva: 'सूर्यः', en: 'Sun', lonDeg: sunLonTropDeg },
+      { name: 'candraḥ', deva: 'चन्द्रः', en: 'Moon', lonDeg: moonLonTropDeg },
+      ...planets.map((p) => ({ name: p.name, deva: p.deva, en: p.en, lonDeg: p.lonDeg })),
+    ];
+    const conjunctions = [];
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        // Skip Sun-Moon (already tracked as amāvāsyā / eclipse)
+        if (i === 0 && j === 1) continue;
+        const sep = Math.abs(shortestAngleDeg(bodies[i].lonDeg, bodies[j].lonDeg));
+        if (sep <= 3.0) {
+          conjunctions.push({ a: bodies[i], b: bodies[j], sepDeg: sep });
+        }
+      }
+    }
+    conjunctions.sort((x, y) => x.sepDeg - y.sepDeg);
+
+    return { planets, conjunctions };
+  }
+
+  /**
+   * Sample a classical planet's apparent geocentric ecliptic path around `et`
+   * (±halfSpanDays) for visualizing retrograde loops (vakragatiḥ) in 3D.
+   */
+  samplePlanetTrail(target, et, halfSpanDays = 45, samples = 44) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const planetTargets = this.spk.getClassicalPlanetTargets();
+    const eop = getEarthOrientationParams(et);
+    const halfSec = halfSpanDays * SEC_PER_DAY;
+    const pts = [];
+    let prevLon = null;
+    for (let i = 0; i <= samples; i++) {
+      const frac = i / samples;
+      const t = Math.max(minEt + 60, Math.min(maxEt - 60, et - halfSec + frac * 2 * halfSec));
+      if (!this.spk.isCached(t) || !this.spk.isCached(t, planetTargets)) continue;
+      const p = this.spk.spkezr(target, t, 'LT+S', 'EARTH');
+      const f = j2000ToFrames(p.state.slice(0, 3), eop);
+      const r = f.distKm;
+      const isRetro = prevLon !== null ? shortestAngleDeg(f.lonDeg, prevLon) < 0 : false;
+      prevLon = f.lonDeg;
+      pts.push({
+        unitEcl: [f.ecl[0] / r, f.ecl[1] / r, f.ecl[2] / r],
+        distAU: r / AU_KM,
+        isRetro,
+      });
+    }
+    return pts;
   }
 
   /**

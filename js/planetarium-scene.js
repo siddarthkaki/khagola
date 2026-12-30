@@ -19,7 +19,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import {
-  DEG2RAD, RASHIS, NAKSHATRAS, mod360,
+  DEG2RAD, RASHIS, NAKSHATRAS, CLASSICAL_PLANETS, mod360,
   computeYogataraEcliptic, projectEclipticToRim,
 } from './jyotisha-engine.js';
 import { NAKSHATRA_ASTERISM_STARS, NAKSHATRA_ASTERISMS } from './nakshatra-asterisms.js';
@@ -472,12 +472,14 @@ export class PlanetariumScene {
     this.showNakshatras = true;
     this.showLunarPlane = true;
     this.showNakAsterisms = true;
+    this.showNavagrahas = false;
 
     this.cameraTargetGoal = null;
     this.cameraPosGoal = null;
     this.lastOrbitSampleEt = null;
     this.lastYogataraEt = null;
     this.lastNakAsterismEt = null;
+    this.lastPlanetTrailEt = null;
     this.activeYogataraIdx = -1;
 
     this._initRenderer();
@@ -490,6 +492,7 @@ export class PlanetariumScene {
     this._initYogataras();
     this._initNakshatraAsterisms();
     this._initSunAndMoon();
+    this._initNavagrahas();
     this._initNodes();
     this._initConceptOverlays();
     this.setScriptMode(this.scriptMode);
@@ -1034,6 +1037,140 @@ export class PlanetariumScene {
     }
   }
 
+  _initNavagrahas() {
+    // 5 classical visible planets (budhaḥ, śukraḥ, maṅgalaḥ, bṛhaspatiḥ, śaniḥ)
+    // Hidden by default to keep the Sun/Moon pañcāṅgam diagram uncluttered.
+    this.navagrahaGroup = new THREE.Group();
+    this.navagrahaGroup.visible = this.showNavagrahas;
+    this.scene.add(this.navagrahaGroup);
+
+    this.planetItems = new Map();
+    const glowCache = {};
+    const getGlow = (hex) => {
+      if (!glowCache[hex]) {
+        const c = new THREE.Color(hex);
+        const r = Math.round(c.r * 255), g = Math.round(c.g * 255), b = Math.round(c.b * 255);
+        glowCache[hex] = createGlowTexture(
+          'rgba(255,255,255,0.95)',
+          `rgba(${r},${g},${b},0.48)`,
+          `rgba(${r},${g},${b},0)`
+        );
+      }
+      return glowCache[hex];
+    };
+
+    CLASSICAL_PLANETS.forEach((p) => {
+      // Subtle schematic guide ring in the ecliptic plane
+      const ringPts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        ringPts.push(new THREE.Vector3(Math.cos(a) * p.orbitR, 0.006, -Math.sin(a) * p.orbitR));
+      }
+      const guideRing = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(ringPts),
+        new THREE.LineBasicMaterial({ color: p.hex, transparent: true, opacity: 0.14 })
+      );
+      this.navagrahaGroup.add(guideRing);
+
+      // Planet node group (mesh + optional Saturn ring + glow + label)
+      const bodyGroup = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(p.radius, 20, 14),
+        new THREE.MeshStandardMaterial({
+          color: p.hex,
+          emissive: p.hex,
+          emissiveIntensity: 0.35,
+          roughness: 0.65,
+          metalness: 0.08,
+        })
+      );
+      bodyGroup.add(sphere);
+
+      // Iconic tilted rings for Saturn (śaniḥ)
+      if (p.id === 'saturn') {
+        const sRingGeo = new THREE.RingGeometry(p.radius * 1.42, p.radius * 2.25, 48);
+        sRingGeo.rotateX(Math.PI / 2 - 26.7 * DEG2RAD);
+        const sRingMesh = new THREE.Mesh(
+          sRingGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xe9dcb2,
+            transparent: true,
+            opacity: 0.68,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        bodyGroup.add(sRingMesh);
+      }
+
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: getGlow(p.hex),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+      }));
+      const gScale = p.radius * 4.4;
+      glow.scale.set(gScale, gScale, 1);
+      bodyGroup.add(glow);
+
+      const label = createLabelSprite(p.name, {
+        color: p.color,
+        bg: 'rgba(10, 15, 28, 0.80)',
+        border: 'rgba(255, 255, 255, 0.24)',
+        fontSize: 22,
+        scale: 0.96,
+      });
+      label.position.set(0, p.radius + 0.34, 0);
+      label.visible = this.showLabels;
+      bodyGroup.add(label);
+      this.navagrahaGroup.add(bodyGroup);
+
+      // Vertical ecliptic latitude drop-line & footprint dot
+      const dropLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ color: p.hex, transparent: true, opacity: 0.35 })
+      );
+      this.navagrahaGroup.add(dropLine);
+
+      const footDot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 10, 8),
+        new THREE.MeshBasicMaterial({ color: p.hex, transparent: true, opacity: 0.65 })
+      );
+      this.navagrahaGroup.add(footDot);
+
+      // Live geocentric trajectory ribbon (vertex-colored to highlight retrograde loops!)
+      const trailGeo = new THREE.BufferGeometry();
+      const trailLine = new THREE.Line(
+        trailGeo,
+        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62 })
+      );
+      this.navagrahaGroup.add(trailLine);
+
+      this.planetItems.set(p.id, {
+        def: p,
+        bodyGroup,
+        sphere,
+        glow,
+        label,
+        dropLine,
+        footDot,
+        trailLine,
+        lastRetro: null,
+      });
+    });
+  }
+
+  setNavagrahasVisible(visible) {
+    this.showNavagrahas = Boolean(visible);
+    if (this.navagrahaGroup) {
+      this.navagrahaGroup.visible = this.showNavagrahas;
+    }
+    if (this.showNavagrahas) {
+      this.lastPlanetTrailEt = null;
+    }
+  }
+
   _initSunAndMoon() {
     // Sun
     this.sunGroup = new THREE.Group();
@@ -1325,6 +1462,13 @@ export class PlanetariumScene {
         updateFlatRingLabel(this.nakLabels[idx], `${idx + 1}. ${isDeva ? n.deva : n.name}`, sc);
       }
     });
+    if (this.planetItems) {
+      this.planetItems.forEach((item) => {
+        const base = isDeva ? item.def.deva : item.def.name;
+        const txt = item.lastRetro ? `${base} ℞` : base;
+        updateLabelSprite(item.label, txt, undefined, sc);
+      });
+    }
   }
 
   setLabelScale(scale) {
@@ -1338,6 +1482,9 @@ export class PlanetariumScene {
       this.siderealZeroLabel,
       this.activeYogataraLabel,
     ].forEach((s) => s && applyLabelSpriteScale(s, sc));
+    if (this.planetItems) {
+      this.planetItems.forEach((item) => applyLabelSpriteScale(item.label, sc));
+    }
     this.rashiLabels.forEach((l) => applyFlatRingScale(l, sc));
     this.nakLabels.forEach((l) => applyFlatRingScale(l, sc));
   }
@@ -1349,6 +1496,9 @@ export class PlanetariumScene {
     this.vernalLabel.visible = visible;
     this.siderealZeroLabel.visible = visible;
     if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible;
+    if (this.planetItems) {
+      this.planetItems.forEach((item) => { item.label.visible = visible; });
+    }
     this.rashiLabels.forEach((l) => { l.visible = visible; });
     this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras; });
   }
@@ -1589,6 +1739,71 @@ export class PlanetariumScene {
           item.ptsMat.opacity = emphasizeRings ? 0.72 : 0.55;
         }
       });
+    }
+
+    // 6d. Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ)
+    if (this.showNavagrahas && this.planetItems && snap.planets && snap.planets.length) {
+      const isDeva = this.scriptMode === 'deva';
+      const needTrail = this.lastPlanetTrailEt === null || Math.abs(snap.et - this.lastPlanetTrailEt) > 86400 * 2;
+      const retroColor = new THREE.Color(0xff6b7a);
+
+      snap.planets.forEach((p) => {
+        const item = this.planetItems.get(p.id);
+        if (!item) return;
+
+        const pos = eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
+        item.bodyGroup.position.copy(pos);
+        const foot = new THREE.Vector3(pos.x, 0.014, pos.z);
+        item.dropLine.geometry.setFromPoints([pos, foot]);
+        item.footDot.position.copy(foot);
+
+        // Dim glow slightly when combust (astaḥ) near the Sun; brighten slightly when retrograde
+        item.glow.material.opacity = p.isCombust ? 0.32 : (p.isRetrograde ? 0.85 : 0.62);
+
+        if (item.lastRetro !== p.isRetrograde) {
+          const base = isDeva ? p.deva : p.name;
+          updateLabelSprite(item.label, p.isRetrograde ? `${base} ℞` : base, undefined, this.labelScale);
+          item.lastRetro = p.isRetrograde;
+        }
+        item.label.visible = this.showLabels;
+
+        if (needTrail) {
+          const trail = engine.samplePlanetTrail(p.target, snap.et, p.trailDays, 44);
+          if (trail.length > 2) {
+            const meanDist = trail.reduce((acc, q) => acc + q.distAU, 0) / trail.length;
+            const posArr = new Float32Array(trail.length * 3);
+            const colArr = new Float32Array(trail.length * 3);
+            const baseCol = new THREE.Color(p.hex);
+
+            trail.forEach((q, idx) => {
+              // Gentle radial breathing with geocentric distance makes retrograde S-loops clear!
+              const dr = Math.max(-0.16, Math.min(0.16, ((meanDist - q.distAU) / (meanDist || 1)) * 0.28));
+              const pt = eclUnitToThree(q.unitEcl, p.orbitR + dr, 1.0);
+              posArr[idx * 3]     = pt.x;
+              posArr[idx * 3 + 1] = pt.y;
+              posArr[idx * 3 + 2] = pt.z;
+
+              // Fade ends softly; color crimson-pink during retrograde motion (vakragatiḥ)
+              const edgeFade = Math.sin((idx / (trail.length - 1)) * Math.PI);
+              const c = q.isRetro ? retroColor : baseCol;
+              const gain = 0.25 + 0.75 * edgeFade;
+              colArr[idx * 3]     = c.r * gain;
+              colArr[idx * 3 + 1] = c.g * gain;
+              colArr[idx * 3 + 2] = c.b * gain;
+            });
+
+            item.trailLine.geometry.dispose();
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+            item.trailLine.geometry = geo;
+          }
+        }
+      });
+
+      if (needTrail) {
+        this.lastPlanetTrailEt = snap.et;
+      }
     }
 
     // 7. Projection rays: Moon -> Outer Cyan Nakshatra Ring, Sun -> Inner Gold Rashi Ring

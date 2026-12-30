@@ -50,6 +50,21 @@
     </thead>
     <tbody id="pck-tbody"></tbody>
   </table>
+  <h2 style="color:#ffd670;font-size:1.05rem;margin-top:22px;">5 Classical Planets (navagrahāḥ — LT+S Apparent Direction Err vs. CSPICE N0067)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Epoch (UTC)</th>
+        <th>budhaḥ (Mercury)</th>
+        <th>śukraḥ (Venus)</th>
+        <th>maṅgalaḥ (Mars)</th>
+        <th>bṛhaspatiḥ (Jupiter)</th>
+        <th>śaniḥ (Saturn)</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="planets-tbody"></tbody>
+  </table>
 
   <script type="module">
     import { SpiceLSK, SpiceSPK, SpicePCK, SpicePCKPool, pxform, mxv, getEarthOrientationParams } from '../js/spice-reader.js';
@@ -203,15 +218,44 @@
         pckTbody.appendChild(tr);
       }
 
+      // --- 5 Classical Planets (navagrahāḥ) vs. Official CSPICE N0067 ---
+      const planetTargets = spk.getClassicalPlanetTargets();
+      const planetsTbody = document.getElementById('planets-tbody');
+      const planetResults = [];
+      for (const ref of refs) {
+        const et = ref.et;
+        await spk.ensureWindow(et - 86400 * 5, et + 86400 * 5, planetTargets);
+        const eMer = angErrArcsec(spk.spkezr('MERCURY', et, 'LT+S', 'EARTH').state, ref.mercury_lts);
+        const eVen = angErrArcsec(spk.spkezr('VENUS',   et, 'LT+S', 'EARTH').state, ref.venus_lts);
+        const eMar = angErrArcsec(spk.spkezr('MARS',    et, 'LT+S', 'EARTH').state, ref.mars_lts);
+        const eJup = angErrArcsec(spk.spkezr('JUPITER', et, 'LT+S', 'EARTH').state, ref.jupiter_lts);
+        const eSat = angErrArcsec(spk.spkezr('SATURN',  et, 'LT+S', 'EARTH').state, ref.saturn_lts);
+        const pass = Math.max(eMer, eVen, eMar, eJup, eSat) < 0.05;
+        if (!pass) allPass = false;
+        planetResults.push({ utc: ref.utc, eMer, eVen, eMar, eJup, eSat, pass });
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${ref.utc}</td>
+          <td>${eMer.toFixed(5)}″</td>
+          <td>${eVen.toFixed(5)}″</td>
+          <td>${eMar.toFixed(5)}″</td>
+          <td>${eJup.toFixed(5)}″</td>
+          <td>${eSat.toFixed(5)}″</td>
+          <td class="${pass ? 'pass' : 'fail'}">${pass ? 'PASS' : 'FAIL'}</td>
+        `;
+        planetsTbody.appendChild(tr);
+      }
+
       document.getElementById('status').innerHTML = allPass
-        ? `<span class="pass">ALL ${refs.length} SPK + ${refs.length} PCK/FRAME CHECKS PASSED vs. CSPICE N0067</span> (HTTP Range fetched ${(spk.bytesFetched/1024).toFixed(1)} KB SPK + ${(pck.bytesFetched/1024).toFixed(1)} KB PCK)`
+        ? `<span class="pass">ALL ${refs.length} SPK + ${refs.length} PCK/FRAME + ${refs.length} NAVAGRAHA CHECKS PASSED vs. CSPICE N0067</span> (HTTP Range fetched ${(spk.bytesFetched/1024).toFixed(1)} KB SPK + ${(pck.bytesFetched/1024).toFixed(1)} KB PCK)`
         : `<span class="fail">SOME CHECKS FAILED</span>`;
 
       document.getElementById('summary').innerHTML =
         '<strong>Sample Jyotisha Engine Checks:</strong><br/>' +
         results.map((r) => `${r.utc}: ${r.tithi} (Δλ=${r.elong.toFixed(3)}°, 3D sep=${r.sep3d.toFixed(3)}°), Nakṣatram=${r.nak}, True Rāhuḥ=${r.rahu.toFixed(2)}°`).join('<br/>');
 
-      window.__VERIFY_RESULT__ = { allPass, bytesFetched: spk.bytesFetched, pckBytesFetched: pck.bytesFetched, results, pckResults };
+      window.__VERIFY_RESULT__ = { allPass, bytesFetched: spk.bytesFetched, pckBytesFetched: pck.bytesFetched, results, pckResults, planetResults };
     }
 
     run().catch((e) => {

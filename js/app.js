@@ -78,6 +78,7 @@ const state = {
   labelScales: { ...DEFAULT_LABEL_SCALES },
   ayanamsa: 'lahiri',
   topocentric: false,
+  showNavagrahas: false,
   observer: { ...OBSERVER_PRESETS[0] },
   geoAutoPoll: false,
   geoWatchId: null,
@@ -283,10 +284,17 @@ function updateSpiceBadge() {
 // ---------------------------------------------------------------------------
 
 async function ensureWindowAround(et) {
-  const span = Math.max(45 * SEC_PER_DAY, Math.abs(state.speedSecPerSec) * 8);
+  const baseSpan = state.showNavagrahas ? 130 * SEC_PER_DAY : 45 * SEC_PER_DAY;
+  const span = Math.max(baseSpan, Math.abs(state.speedSecPerSec) * 8);
   const t0 = Math.max(state.minEt, et - span);
   const t1 = Math.min(state.maxEt, et + span);
-  const needSpk = !state.spk.fullBuffer && (!state.spk.isCached(t0) || !state.spk.isCached(t1) || !state.spk.isCached(et));
+  const planetTargets = state.showNavagrahas ? state.spk.getClassicalPlanetTargets() : [];
+  const spkTargets = planetTargets.length ? [3, 10, 301, 399, ...planetTargets] : [3, 10, 301, 399];
+  const needSpk = !state.spk.fullBuffer && (
+    !state.spk.isCached(t0, spkTargets) ||
+    !state.spk.isCached(t1, spkTargets) ||
+    !state.spk.isCached(et, spkTargets)
+  );
   const needPck = Boolean(
     state.pck && !state.pck.fullBuffer && (
       (state.pck.covers(t0) && !state.pck.isCached(t0)) ||
@@ -299,7 +307,7 @@ async function ensureWindowAround(et) {
     state.pendingEnsure = true;
     try {
       const tasks = [];
-      if (needSpk) tasks.push(state.spk.ensureWindow(t0, t1));
+      if (needSpk) tasks.push(state.spk.ensureWindow(t0, t1, spkTargets));
       if (needPck) tasks.push(state.pck.ensureWindow(t0, t1));
       await Promise.all(tasks);
       updateSpiceBadge();
@@ -339,6 +347,7 @@ function refreshFrame(includeBoundaries = true, updateDom = true) {
     observer: state.observer,
     topocentric: state.topocentric,
     includeBoundaries,
+    includePlanets: state.showNavagrahas,
   });
   state.scene.updateFromSnapshot(snap, state.engine);
   if (updateDom) renderUI(snap, includeBoundaries);
@@ -466,6 +475,57 @@ function renderUI(snap, hasBoundaries) {
   $('val-moon-rashi').textContent = isDeva ? moon.rashi.deva : moon.rashi.name;
   $('val-moon-lon').textContent = `${formatDMS(moon.rashiDeg)} • λ=${moon.lonSidDeg.toFixed(2)}°`;
 
+  // Optional 5 Classical Planets (navagrahāḥ)
+  const navBody = $('navagraha-body');
+  if (navBody) {
+    navBody.classList.toggle('hidden', !state.showNavagrahas);
+    if (state.showNavagrahas && snap.planets && snap.planets.length) {
+      const listEl = $('navagraha-list');
+      listEl.innerHTML = snap.planets.map((pl) => {
+        const pname = isDeva ? pl.deva : pl.name;
+        const rname = isDeva ? pl.rashi.deva : pl.rashi.name;
+        const nname = isDeva ? pl.nakshatra.deva : pl.nakshatra.name;
+        const spdStr = `${pl.speedDegPerDay >= 0 ? '+' : '−'}${Math.abs(pl.speedDegPerDay).toFixed(2)}°/d`;
+        const tags = [];
+        if (pl.isRetrograde) {
+          tags.push(`<span class="graha-tag retro" title="Retrograde apparent motion (vakragatiḥ)">${isDeva ? 'वक्री' : 'vakrī'} ℞</span>`);
+        }
+        if (pl.isCombust) {
+          tags.push(`<span class="graha-tag combust" title="Within ${pl.isRetrograde ? pl.astaRetroDeg : pl.astaDirectDeg}° of Sun (astamayaḥ — ${pl.elongFromSunDeg.toFixed(1)}°)">${isDeva ? 'अस्तः' : 'astaḥ'}</span>`);
+        }
+        return `
+          <div class="graha-row">
+            <span class="graha-dot" style="background:${pl.color};color:${pl.color};"></span>
+            <div class="graha-main">
+              <div class="graha-name-line">
+                <span>${pname}</span>
+                <span class="graha-en">${pl.en}</span>
+              </div>
+              <div class="graha-pos">${rname} ${formatDMS(pl.rashiDeg)} • ${nname} ${isDeva ? 'पा' : 'P'}${pl.pada}</div>
+            </div>
+            <div class="graha-badges">
+              <span class="graha-speed">${spdStr}</span>
+              ${tags.length ? `<div class="graha-badge-row">${tags.join('')}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const conjEl = $('navagraha-conj');
+      if (snap.conjunctions && snap.conjunctions.length) {
+        const parts = snap.conjunctions.map((c) => {
+          const a = isDeva ? c.a.deva : c.a.name;
+          const b = isDeva ? c.b.deva : c.b.name;
+          return `${a} + ${b} (${c.sepDeg.toFixed(2)}°)`;
+        });
+        conjEl.innerHTML = `<strong>${isDeva ? 'ग्रहयुतिः' : 'grahayutiḥ'}</strong> — ${parts.join(' • ')}`;
+        conjEl.classList.remove('hidden');
+      } else {
+        conjEl.classList.add('hidden');
+      }
+    }
+  }
+
   // Nodes Tab (Rahu & Ketu)
   $('val-rahu-sid').textContent = `${formatDMS(nodes.rahuTrueSidDeg)} (${isDeva ? nodes.rahuRashi.deva : nodes.rahuRashi.name})`;
   $('val-rahu-rashi').textContent = `${isDeva ? 'नक्षत्रम्' : 'nakṣatram'} — ${isDeva ? nodes.rahuNak.deva : nodes.rahuNak.name} • Tropical ${nodes.rahuTrueTropDeg.toFixed(2)}°`;
@@ -587,6 +647,19 @@ function setNakAsterismsVisibleUI(visible) {
   if (state.scene) state.scene.setNakAsterismsVisible(show);
   if ($('chk-nak-stars-pop')) $('chk-nak-stars-pop').checked = show;
   if ($('chk-nak-stars-panel')) $('chk-nak-stars-panel').checked = show;
+}
+
+async function setNavagrahasVisibleUI(visible) {
+  const show = Boolean(visible);
+  state.showNavagrahas = show;
+  if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = show;
+  if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = show;
+  if ($('chk-navagrahas-almanac')) $('chk-navagrahas-almanac').checked = show;
+  if (state.scene) state.scene.setNavagrahasVisible(show);
+  if (show) {
+    await ensureWindowAround(state.et);
+  }
+  refreshFrame(false, true);
 }
 
 function applyScriptMode(mode, rerender = true) {
@@ -976,6 +1049,9 @@ function bindEvents() {
   $('chk-labels-panel')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
   $('chk-nak-stars-pop')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
   $('chk-nak-stars-panel')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
+  $('chk-navagrahas-pop')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
+  $('chk-navagrahas-panel')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
+  $('chk-navagrahas-almanac')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('label-size-pop')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
   $('label-size-panel')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
 

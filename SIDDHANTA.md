@@ -281,6 +281,7 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 | Sun Geometric Position (`J2000`) | $3.09 \times 10^{-8}\ \mathrm{km}$ ($\sim 31\ \mu\mathrm{m}$) | PASS |
 | Moon Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Sun Apparent Direction | $0.00435''$ ($< 5\ \mathrm{mas}$) | PASS |
+| 5 Classical Planets Apparent Direction (`LT+S`) | $< 0.005''$ ($< 5\ \mathrm{mas}$) | PASS |
 | Binary Earth PCK (`J2000 → ITRF93`, 6 covered epochs 1975–2026) | $\max\lvert\Delta M\rvert \le 2.80 \times 10^{-15}$ (machine precision) | PASS |
 | Mean Ecliptic of Date (`IAU 1976` precession + $\varepsilon _ 0$) | $\max\lvert\Delta M\rvert < 10^{-12}$ | PASS |
 | Ujjain Solar Altitude (`ITRF93`, 6 covered epochs 1975–2026) | $< 0.005''$ | PASS |

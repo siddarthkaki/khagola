@@ -39,6 +39,9 @@ export const NAIF_IDS = Object.freeze({
   VENUS: 299,
   MOON: 301,
   EARTH: 399,
+  MARS: 499,
+  JUPITER: 599,
+  SATURN: 699,
 });
 
 const MONTH_MAP = {
@@ -398,6 +401,38 @@ export class SpiceSPK {
   }
 
   /**
+   * Resolve a planet body ID to its actual segment target in this SPK kernel
+   * (falling back to planet barycenter, e.g. 499 -> 4 in DE432s).
+   */
+  resolveTarget(id) {
+    if (this.byTarget.has(id)) return id;
+    if (id >= 199 && id <= 999 && id % 100 === 99) {
+      const bary = Math.floor(id / 100);
+      if (this.byTarget.has(bary)) return bary;
+    }
+    return id;
+  }
+
+  /**
+   * Return all SPK segment IDs needed to evaluate the 5 classical visible planets
+   * (Mercury, Venus, Mars, Jupiter, Saturn) including parent barycenters.
+   */
+  getClassicalPlanetTargets() {
+    const ids = new Set();
+    for (const rawId of [199, 299, 499, 599, 699]) {
+      let cur = this.resolveTarget(rawId);
+      let guard = 0;
+      while (cur !== 0 && guard++ < 6) {
+        const seg = this.byTarget.get(cur);
+        if (!seg) break;
+        ids.add(cur);
+        cur = seg.center;
+      }
+    }
+    return [...ids];
+  }
+
+  /**
    * Returns overall [minEt, maxEt] time coverage of core Earth/Sun/Moon segments.
    */
   getCoverage() {
@@ -608,10 +643,12 @@ export class SpiceSPK {
    * Supported abcorr: 'NONE', 'LT', 'LT+S'
    */
   spkezr(target, et, abcorr = 'LT+S', observer = 399) {
-    const tgtId = typeof target === 'string' ? NAIF_IDS[target.toUpperCase()] : target;
-    const obsId = typeof observer === 'string' ? NAIF_IDS[observer.toUpperCase()] : observer;
-    if (tgtId === undefined) throw new Error(`Unknown SPICE target: ${target}`);
-    if (obsId === undefined) throw new Error(`Unknown SPICE observer: ${observer}`);
+    const rawTgtId = typeof target === 'string' ? NAIF_IDS[target.toUpperCase()] : target;
+    const rawObsId = typeof observer === 'string' ? NAIF_IDS[observer.toUpperCase()] : observer;
+    if (rawTgtId === undefined) throw new Error(`Unknown SPICE target: ${target}`);
+    if (rawObsId === undefined) throw new Error(`Unknown SPICE observer: ${observer}`);
+    const tgtId = this.resolveTarget(rawTgtId);
+    const obsId = this.resolveTarget(rawObsId);
 
     const corr = abcorr.toUpperCase();
 

@@ -116,6 +116,13 @@
               <span>Show</span>
             </label>
           </div>
+          <div class="control-row" style="margin-top:6px;">
+            <span class="muted-small" data-deva="नवग्रहाः (5 Planets)" data-iast="navagrahāḥ (5 planets)">navagrahāḥ (5 planets)</span>
+            <label class="toggle-check">
+              <input id="chk-navagrahas-pop" type="checkbox" />
+              <span>Show</span>
+            </label>
+          </div>
         </div>
       </div>
       <button id="btn-open-glossary" class="icon-btn" title="Glossary — look up jyotiṣa-siddhāntaḥ terms" aria-label="Open searchable glossary">?</button>
@@ -363,6 +370,23 @@
               <div id="val-moon-lon" class="mini-sub">—</div>
             </div>
           </div>
+
+          <!-- Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ) -->
+          <div id="navagraha-card" class="p-card navagraha-card">
+            <div class="control-row">
+              <div class="control-title" style="margin:0;">
+                <span data-deva="नवग्रहाः" data-iast="navagrahāḥ">navagrahāḥ</span> — 5 Classical Planets
+              </div>
+              <label class="toggle-check">
+                <input id="chk-navagrahas-almanac" type="checkbox" />
+                <span>Show</span>
+              </label>
+            </div>
+            <div id="navagraha-body" class="navagraha-body hidden">
+              <div id="navagraha-list" class="navagraha-list"></div>
+              <div id="navagraha-conj" class="navagraha-conj hidden"></div>
+            </div>
+          </div>
         </section>
 
         <!-- TAB 2: RAHU & KETU (ORBITAL NODES) -->
@@ -527,6 +551,13 @@
               <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
               <label class="toggle-check">
                 <input id="chk-nak-stars-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row" style="margin-top:6px;">
+              <span class="muted-small" data-deva="नवग्रहाः (5 Planets)" data-iast="navagrahāḥ (5 planets)">navagrahāḥ (5 planets)</span>
+              <label class="toggle-check">
+                <input id="chk-navagrahas-panel" type="checkbox" />
                 <span>Show</span>
               </label>
             </div>
