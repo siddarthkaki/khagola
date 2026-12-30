@@ -1070,6 +1070,110 @@ code {
   margin-top: 2px;
 }
 
+/* Lunar Month (cāndramāsaḥ), adhikamāsaḥ & Tropical vs. Sidereal ayanam Card */
+.calendar-card {
+  gap: 7px;
+}
+
+.masa-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.masa-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.masa-btn:hover {
+  color: var(--text);
+}
+
+.masa-btn.active {
+  background: rgba(246, 185, 76, 0.22);
+  color: var(--gold);
+}
+
+.calendar-masa-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.adhika-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #ffe2a8;
+  background: rgba(246, 185, 76, 0.2);
+  border: 1px solid rgba(246, 185, 76, 0.48);
+  white-space: nowrap;
+}
+
+.adhika-note {
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: #ffe2a8;
+  background: rgba(246, 185, 76, 0.11);
+  border: 1px solid rgba(246, 185, 76, 0.3);
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+.ayana-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(140, 175, 240, 0.14);
+}
+
+.ayana-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+}
+
+.ayana-k {
+  color: var(--text-dim);
+}
+
+.ayana-v {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--text);
+  text-align: right;
+}
+
+.ayana-gap {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--cyan);
+  background: rgba(82, 217, 255, 0.09);
+  border: 1px solid rgba(82, 217, 255, 0.25);
+  border-radius: 6px;
+  padding: 5px 7px;
+}
+
 /* Control Boxes */
 .control-box {
   padding: 11px 12px;

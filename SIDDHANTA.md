@@ -205,6 +205,20 @@ $$
 - ***udaya-tithiḥ*:** Evaluated at the active Vedic sunrise instant $t _ {\mathrm{udaya}}$ (today's sunrise if $t \ge t _ {\mathrm{sunrise}}$, or yesterday's sunrise if $t < t _ {\mathrm{sunrise}}$).
 - **Exact Boundary Finding:** Start and end instants of the active *tithiḥ*, *nakṣatram*, and *yogaḥ* are solved directly via 18-iteration bisection on the SPICE ephemeris (to $< 1\ \mathrm{s}$ precision).
 
+### 4.7 *cāndramāsaḥ* (चान्द्रमासः), *adhikamāsaḥ*, *saṁvatsaraḥ* & *ayanam*
+
+Let $t _ 0 < t < t _ 1$ be the immediately preceding and following exact *amāvāsyā* instants ($\Delta\lambda = 0^\circ$), found by SPICE bisection, and let $r _ 0 = \lfloor \lambda _ S^{\mathrm{nir}}(t _ 0) / 30^\circ \rfloor$ and $r _ 1 = \lfloor \lambda _ S^{\mathrm{nir}}(t _ 1) / 30^\circ \rfloor$ be the Sun's sidereal *rāśiḥ* indices ($0\text{–}11$, *meṣaḥ*–*mīnaḥ*) at those two new moons. The number of solar *saṅkrāntiḥ* crossings in the synodic month is $c = (r _ 1 - r _ 0 + 12) \bmod 12$:
+
+- **Normal month ($c = 1$):** The *amāntaḥ* lunar month index is $m _ {\mathrm{am}} = r _ 1$ (*caitraḥ* $= 0$ through *phālgunaḥ* $= 11$). In the *pūrṇimāntaḥ* tradition, *kṛṣṇapakṣaḥ* ($k _ {\mathrm{tithi}} \ge 15$) advances to $(m _ {\mathrm{am}} + 1) \bmod 12$.
+- **Intercalary leap month (*adhikamāsaḥ*, $c = 0$):** Both consecutive *amāvāsyāḥ* fall inside the same solar *rāśiḥ* (0 solar *saṅkrāntiḥ* crossings, e.g., May–June 2026 in *vṛṣabhaḥ*). The month takes the name of the upcoming month $m _ {\mathrm{am}} = (r _ 0 + 1) \bmod 12$ prefixed with *adhika-* (*adhika-jyeṣṭhaḥ*), spanning *amāvāsyā* to *amāvāsyā* identically in both *amāntaḥ* and *pūrṇimāntaḥ* traditions.
+- **60-year *prabhavādi saṁvatsaraḥ*:** Indexed from the Śaka era year $Y _ {\mathrm{śaka}}$ (advancing at *caitra śukla pratipadā*, with Vikrama $Y _ {\mathrm{vikrama}} = Y _ {\mathrm{śaka}} + 135$) anchored to *prabhavaḥ* at $Y _ {\mathrm{śaka}} = 1909$:
+
+$$
+k_{\mathrm{samvatsara}} = (Y_{\mathrm{saka}} - 1909) \bmod 60 \in \{0, \dots, 59\}
+$$
+
+- **Tropical vs. Sidereal *ayanam*:** *uttarāyaṇam* holds when $\lambda _ S \in [270^\circ, 360^\circ) \cup [0^\circ, 90^\circ)$ and *dakṣiṇāyanam* when $\lambda _ S \in [90^\circ, 270^\circ)$. Evaluating this predicate on both tropical $\lambda _ S^{\mathrm{say}}$ and sidereal $\lambda _ S^{\mathrm{nir}}$ directly exposes the $\sim 24.2^\circ$ *ayanāṁśaḥ* gap between the tropical solstices (Dec 21 / Jun 21) and sidereal *makarasaṅkrāntiḥ* / *karkaṭasaṅkrāntiḥ* (Jan 14 / Jul 16).
+
 ---
 
 ## 5. *rāhuḥ* (☊) & *ketuḥ* (☋) — Lunar Orbital Nodes

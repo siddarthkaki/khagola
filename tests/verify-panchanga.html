@@ -124,6 +124,30 @@
       add('2024-04-08 Ujjain', 'Sunrise', '06:12 IST', fmtHm(sUjj.panchanga.vasara.sunriseDate, ujjain), diffMin(sUjj.panchanga.vasara.sunriseDate, '2024-04-08T00:42:00Z'), 2.5);
       add('2024-04-08 Ujjain', 'Sunset',  '18:44 IST', fmtHm(sUjj.panchanga.vasara.sunsetDate, ujjain),  diffMin(sUjj.panchanga.vasara.sunsetDate,  '2024-04-08T13:14:00Z'), 2.5);
 
+      // --- CASE 5: Lunar Calendar (cāndramāsaḥ, amāntaḥ vs. pūrṇimāntaḥ, adhikamāsaḥ, saṁvatsaraḥ, ayanam) ---
+      await spk.ensureWindow(et2 - 86400 * 35, et2 + 86400 * 35);
+      const s2Cal = engine.computeSnapshot(et2, { observer: delhi, ayanamsa: 'lahiri', masaSystem: 'amanta', includeBoundaries: false });
+      add('2025-03-14 Delhi', 'cāndramāsaḥ (amāntaḥ)', 'phālgunaḥ', s2Cal.calendar.masa.name, null);
+      add('2025-03-14 Delhi', 'adhikamāsaḥ', 'false', String(s2Cal.calendar.isAdhika), null);
+      add('2025-03-14 Delhi', 'saṁvatsaraḥ (Śaka 1946)', 'krodhī', s2Cal.calendar.samvatsara.name, null);
+
+      const etAdhika = lsk.str2et('2026-05-25T06:00:00Z');
+      await spk.ensureWindow(etAdhika - 86400 * 35, etAdhika + 86400 * 35);
+      const sAdh = engine.computeSnapshot(etAdhika, { observer: ujjain, ayanamsa: 'lahiri', masaSystem: 'amanta', includeBoundaries: false });
+      add('2026-05-25 Adhika', 'cāndramāsaḥ', 'jyeṣṭhaḥ', sAdh.calendar.masa.name, null);
+      add('2026-05-25 Adhika', 'adhikamāsaḥ detected', 'true', String(sAdh.calendar.isAdhika), null);
+      add('2026-05-25 Adhika', 'Same solar rāśiḥ', 'vṛṣabhaḥ', sAdh.calendar.prevNewRashi?.name, null);
+      add('2026-05-25 Adhika', 'saṁvatsaraḥ (Śaka 1948)', 'parābhavaḥ', sAdh.calendar.samvatsara.name, null);
+
+      const etDec = lsk.str2et('2026-12-30T06:00:00Z');
+      await spk.ensureWindow(etDec - 86400 * 35, etDec + 86400 * 35);
+      const sDecAm = engine.computeSnapshot(etDec, { observer: ujjain, ayanamsa: 'lahiri', masaSystem: 'amanta', includeBoundaries: false });
+      const sDecPu = engine.computeSnapshot(etDec, { observer: ujjain, ayanamsa: 'lahiri', masaSystem: 'purnimanta', includeBoundaries: false });
+      add('2026-12-30 Solstice Gap', 'amāntaḥ vs. pūrṇimāntaḥ', 'mārgaśīrṣaḥ / pauṣaḥ', `${sDecAm.calendar.masa.name} / ${sDecPu.calendar.masa.name}`, null);
+      add('2026-12-30 Solstice Gap', 'ṛtuḥ', 'hemantaḥ', sDecAm.calendar.ritu.name, null);
+      add('2026-12-30 Solstice Gap', 'Tropical vs. Sidereal ayanam', 'uttarāyaṇam / dakṣiṇāyanam', `${sDecAm.calendar.ayanaTropical.name} / ${sDecAm.calendar.ayanaSidereal.name}`, null);
+      add('2026-12-30 Solstice Gap', 'ayanaDiffers flag', 'true', String(sDecAm.calendar.ayanaDiffers), null);
+
       const tbody = document.getElementById('tbody');
       let passed = 0;
       for (const r of rows) {

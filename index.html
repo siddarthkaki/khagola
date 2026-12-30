@@ -110,6 +110,20 @@
             <button type="button" class="chip-btn" data-label-step="0.1" title="Larger 3D labels">A+</button>
           </div>
           <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+            <span class="muted-small" data-deva="राशयः (12 Signs)" data-iast="rāśayaḥ (12 signs)">rāśayaḥ (12 signs)</span>
+            <label class="toggle-check">
+              <input id="chk-rashis-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row" style="margin-top:6px;">
+            <span class="muted-small" data-deva="नक्षत्राणि (27 Mansions)" data-iast="nakṣatrāṇi (27 mansions)">nakṣatrāṇi (27 mansions)</span>
+            <label class="toggle-check">
+              <input id="chk-nakshatras-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row" style="margin-top:6px;">
             <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
             <label class="toggle-check">
               <input id="chk-nak-stars-pop" type="checkbox" checked />
@@ -117,7 +131,7 @@
             </label>
           </div>
           <div class="control-row" style="margin-top:6px;">
-            <span class="muted-small" data-deva="नवग्रहाः (5 Planets)" data-iast="navagrahāḥ (5 planets)">navagrahāḥ (5 planets)</span>
+            <span class="muted-small" data-deva="नवग्रहाः (All 9)" data-iast="navagrahāḥ (all 9)">navagrahāḥ (all 9)</span>
             <label class="toggle-check">
               <input id="chk-navagrahas-pop" type="checkbox" />
               <span>Show</span>
@@ -371,11 +385,41 @@
             </div>
           </div>
 
+          <!-- Lunar Month (cāndramāsaḥ), adhikamāsaḥ, ṛtuḥ, saṁvatsaraḥ & Tropical vs. Sidereal ayanam -->
+          <article id="calendar-card" class="p-card calendar-card">
+            <div class="control-row">
+              <div class="control-title" style="margin:0;">
+                <span data-deva="चान्द्रमासः • अयनम्" data-iast="cāndramāsaḥ &amp; ayanam">cāndramāsaḥ &amp; ayanam</span>
+              </div>
+              <div class="masa-toggle" role="group" aria-label="Lunar month tradition">
+                <button type="button" class="masa-btn active" data-masa-system="amanta" data-deva="अमान्तः" data-iast="amāntaḥ" title="New-moon-ending lunar month tradition (South &amp; West India)">amāntaḥ</button>
+                <button type="button" class="masa-btn" data-masa-system="purnimanta" data-deva="पूर्णिमान्तः" data-iast="pūrṇimāntaḥ" title="Full-moon-ending lunar month tradition (North India)">pūrṇimāntaḥ</button>
+              </div>
+            </div>
+            <div class="calendar-masa-row">
+              <div id="val-masa-name" class="p-value" style="margin:0;">—</div>
+              <span id="val-adhika-badge" class="adhika-badge hidden" data-deva="अधिकमासः" data-iast="adhikamāsaḥ">adhikamāsaḥ</span>
+            </div>
+            <div id="val-calendar-meta" class="p-sub">—</div>
+            <div id="val-adhika-note" class="adhika-note hidden"></div>
+            <div class="ayana-compare">
+              <div class="ayana-row">
+                <span class="ayana-k">Tropical (<span data-deva="सायनम्" data-iast="sāyanam">sāyanam</span>)</span>
+                <span id="val-ayana-trop" class="ayana-v">—</span>
+              </div>
+              <div class="ayana-row">
+                <span class="ayana-k">Sidereal (<span data-deva="निरयनम्" data-iast="nirayanam">nirayanam</span>)</span>
+                <span id="val-ayana-sid" class="ayana-v">—</span>
+              </div>
+              <div id="val-ayana-gap" class="ayana-gap hidden"></div>
+            </div>
+          </article>
+
           <!-- Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ) -->
           <div id="navagraha-card" class="p-card navagraha-card">
             <div class="control-row">
               <div class="control-title" style="margin:0;">
-                <span data-deva="नवग्रहाः" data-iast="navagrahāḥ">navagrahāḥ</span> — 5 Classical Planets
+                <span data-deva="नवग्रहाः" data-iast="navagrahāḥ">navagrahāḥ</span> — Show All 9
               </div>
               <label class="toggle-check">
                 <input id="chk-navagrahas-almanac" type="checkbox" />
@@ -548,6 +592,20 @@
             </div>
             <div class="muted-small">Defaults — IAST 100%, देव 125% (saved separately per script).</div>
             <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+              <span class="muted-small" data-deva="राशयः (12 Signs)" data-iast="rāśayaḥ (12 signs)">rāśayaḥ (12 signs)</span>
+              <label class="toggle-check">
+                <input id="chk-rashis-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row" style="margin-top:6px;">
+              <span class="muted-small" data-deva="नक्षत्राणि (27 Mansions)" data-iast="nakṣatrāṇi (27 mansions)">nakṣatrāṇi (27 mansions)</span>
+              <label class="toggle-check">
+                <input id="chk-nakshatras-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row" style="margin-top:6px;">
               <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
               <label class="toggle-check">
                 <input id="chk-nak-stars-panel" type="checkbox" checked />
@@ -555,7 +613,7 @@
               </label>
             </div>
             <div class="control-row" style="margin-top:6px;">
-              <span class="muted-small" data-deva="नवग्रहाः (5 Planets)" data-iast="navagrahāḥ (5 planets)">navagrahāḥ (5 planets)</span>
+              <span class="muted-small" data-deva="नवग्रहाः (All 9)" data-iast="navagrahāḥ (all 9)">navagrahāḥ (all 9)</span>
               <label class="toggle-check">
                 <input id="chk-navagrahas-panel" type="checkbox" />
                 <span>Show</span>

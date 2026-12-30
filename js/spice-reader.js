@@ -1466,6 +1466,36 @@ function _j2000ToFrameMatrix(frameName, et, pck = null, eop = null) {
   if (f === 'ITRF93') {
     return pck ? pck.pxformJ2000ToITRF93(et) : null;
   }
+  if (f === 'IAU_SATURN') {
+    // NASA NAIF pck00011.tpc (IAU WGCCRE 2015) BODY699_POLE_RA / POLE_DEC / PM
+    const T = et / (36525 * SEC_PER_DAY);
+    const d = et / SEC_PER_DAY;
+    const ra = (40.589 - 0.036 * T) * _DEG2RAD;
+    const dec = (83.537 - 0.004 * T) * _DEG2RAD;
+    const w = _mod360(38.90 + 810.7939024 * d) * _DEG2RAD;
+    // R_(J2000 -> IAU_SATURN) = [W]_3 * [90° - dec]_1 * [90° + ra]_3
+    const a = Math.PI / 2 + ra;
+    const b = Math.PI / 2 - dec;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const cb = Math.cos(b), sb = Math.sin(b);
+    const cw = Math.cos(w), sw = Math.sin(w);
+    const R1 = [
+      [ca, sa, 0],
+      [-sa, ca, 0],
+      [0, 0, 1],
+    ];
+    const R2 = [
+      [1, 0, 0],
+      [0, cb, sb],
+      [0, -sb, cb],
+    ];
+    const R3 = [
+      [cw, sw, 0],
+      [-sw, cw, 0],
+      [0, 0, 1],
+    ];
+    return _mxm(R3, _mxm(R2, R1));
+  }
 
   const params = eop || getEarthOrientationParams(et);
   const P = params.P;
@@ -1515,7 +1545,7 @@ function _j2000ToFrameMatrix(frameName, et, pck = null, eop = null) {
  *
  * Supported frames:
  *   'J2000', 'ECLIPJ2000', 'MEAN_EQUATOR_OF_DATE', 'MEAN_ECLIPTIC_OF_DATE',
- *   'TRUE_EQUATOR_OF_DATE', 'TRUE_ECLIPTIC_OF_DATE', 'ITRF93'
+ *   'TRUE_EQUATOR_OF_DATE', 'TRUE_ECLIPTIC_OF_DATE', 'ITRF93', 'IAU_SATURN'
  */
 export function pxform(fromFrame, toFrame, et, pck = null, eop = null) {
   const fromU = fromFrame.toUpperCase();
@@ -1527,8 +1557,8 @@ export function pxform(fromFrame, toFrame, et, pck = null, eop = null) {
       [0, 0, 1],
     ];
   }
-  const params = eop || ((fromU !== 'J2000' && fromU !== 'ECLIPJ2000' && fromU !== 'ITRF93') ||
-                         (toU !== 'J2000' && toU !== 'ECLIPJ2000' && toU !== 'ITRF93')
+  const noEopFrames = new Set(['J2000', 'ECLIPJ2000', 'ITRF93', 'IAU_SATURN']);
+  const params = eop || (!noEopFrames.has(fromU) || !noEopFrames.has(toU)
     ? getEarthOrientationParams(et)
     : null);
 

@@ -53,6 +53,7 @@ const STORAGE_LOC_KEY = 'jyotisha.observer.v1';
 const STORAGE_AUTO_GEO_KEY = 'jyotisha.geoAuto.v1';
 const STORAGE_SCRIPT_KEY = 'jyotisha.script.v1';
 const STORAGE_LABEL_SCALE_KEY = 'jyotisha.labelScale.v1';
+const STORAGE_MASA_KEY = 'jyotisha.masaSystem.v1';
 
 const DEFAULT_LABEL_SCALES = {
   iast: 1.0,
@@ -77,8 +78,11 @@ const state = {
   scriptMode: 'iast', // 'deva' | 'iast'
   labelScales: { ...DEFAULT_LABEL_SCALES },
   ayanamsa: 'lahiri',
+  masaSystem: 'amanta', // 'amanta' | 'purnimanta'
   topocentric: false,
   showNavagrahas: false,
+  showRashis: true,
+  showNakshatras: true,
   observer: { ...OBSERVER_PRESETS[0] },
   geoAutoPoll: false,
   geoWatchId: null,
@@ -219,6 +223,7 @@ async function init() {
     populateStaticControls();
     bindEvents();
     applyScriptMode(state.scriptMode, false);
+    syncMasaSystemUI();
     // Keep the floating concept tip collapsed by default on compact mobile screens
     if (isMobileViewport()) {
       $('concept-hud').classList.add('collapsed');
@@ -344,6 +349,7 @@ function refreshFrame(includeBoundaries = true, updateDom = true) {
   if (!state.engine || !state.spk.isCached(state.et)) return;
   const snap = state.engine.computeSnapshot(state.et, {
     ayanamsa: state.ayanamsa,
+    masaSystem: state.masaSystem,
     observer: state.observer,
     topocentric: state.topocentric,
     includeBoundaries,
@@ -475,6 +481,67 @@ function renderUI(snap, hasBoundaries) {
   $('val-moon-rashi').textContent = isDeva ? moon.rashi.deva : moon.rashi.name;
   $('val-moon-lon').textContent = `${formatDMS(moon.rashiDeg)} • λ=${moon.lonSidDeg.toFixed(2)}°`;
 
+  // Lunar Month (cāndramāsaḥ), adhikamāsaḥ, ṛtuḥ, saṁvatsaraḥ & Tropical vs. Sidereal ayanam
+  const cal = snap.calendar;
+  if (cal && $('val-masa-name')) {
+    const masaName = isDeva ? cal.masa.deva : cal.masa.name;
+    const prefix = cal.isAdhika
+      ? (isDeva ? 'अधिक-' : 'adhika-')
+      : (cal.isKshaya ? (isDeva ? 'क्षय-' : 'kṣaya-') : '');
+    $('val-masa-name').textContent = `${prefix}${masaName}`;
+
+    const adhBadge = $('val-adhika-badge');
+    if (adhBadge) {
+      adhBadge.classList.toggle('hidden', !cal.isAdhika && !cal.isKshaya);
+      if (cal.isAdhika) {
+        adhBadge.textContent = isDeva ? 'अधिकमासः' : 'adhikamāsaḥ';
+      } else if (cal.isKshaya) {
+        adhBadge.textContent = isDeva ? 'क्षयमासः' : 'kṣayamāsaḥ';
+      }
+    }
+
+    const rituName = isDeva ? cal.ritu.deva : cal.ritu.name;
+    const samvName = isDeva ? cal.samvatsara.deva : cal.samvatsara.name;
+    const shakaLbl = isDeva ? 'शक' : 'śaka';
+    const vikramaLbl = isDeva ? 'विक्रम' : 'vikrama';
+    $('val-calendar-meta').textContent =
+      `${rituName} (${cal.ritu.en}) • ${samvName} • ${shakaLbl} ${cal.shakaYear} / ${vikramaLbl} ${cal.vikramaYear}`;
+
+    const adhNote = $('val-adhika-note');
+    if (adhNote) {
+      if (cal.isAdhika && cal.prevNewRashi) {
+        const rName = isDeva ? cal.prevNewRashi.deva : cal.prevNewRashi.name;
+        const amav = isDeva ? 'अमावास्या' : 'amāvāsyā';
+        const sank = isDeva ? 'सङ्क्रान्तिः' : 'saṅkrāntiḥ';
+        const d1 = cal.prevNewDate ? cal.prevNewDate.toISOString().slice(5, 10) : '';
+        const d2 = cal.nextNewDate ? cal.nextNewDate.toISOString().slice(5, 10) : '';
+        adhNote.textContent = `Leap month — both ${amav} (${d1} & ${d2}) occur while the Sun stays inside ${rName} (0 solar ${sank}).`;
+        adhNote.classList.remove('hidden');
+      } else {
+        adhNote.classList.add('hidden');
+      }
+    }
+
+    const tropName = isDeva ? cal.ayanaTropical.deva : cal.ayanaTropical.name;
+    const sidName = isDeva ? cal.ayanaSidereal.deva : cal.ayanaSidereal.name;
+    $('val-ayana-trop').textContent = tropName;
+    $('val-ayana-sid').textContent = sidName;
+
+    const gapEl = $('val-ayana-gap');
+    if (gapEl) {
+      if (cal.ayanaDiffers) {
+        const nextSank = cal.ayanaSidereal.name === 'dakṣiṇāyanam'
+          ? (isDeva ? 'मकरसङ्क्रान्तिः' : 'makarasaṅkrāntiḥ')
+          : (isDeva ? 'कर्कटसङ्क्रान्तिः' : 'karkaṭasaṅkrāntiḥ');
+        const ayWord = isDeva ? 'अयनांशः' : 'ayanāṁśaḥ';
+        gapEl.textContent = `Solstice vs. ${nextSank} gap (${cal.ayanamsaDeg.toFixed(1)}° ${ayWord}) — ${cal.degToNextSidSolstice.toFixed(1)}° remaining to ${nextSank}.`;
+        gapEl.classList.remove('hidden');
+      } else {
+        gapEl.classList.add('hidden');
+      }
+    }
+  }
+
   // Optional 5 Classical Planets (navagrahāḥ)
   const navBody = $('navagraha-body');
   if (navBody) {
@@ -488,7 +555,7 @@ function renderUI(snap, hasBoundaries) {
         const spdStr = `${pl.speedDegPerDay >= 0 ? '+' : '−'}${Math.abs(pl.speedDegPerDay).toFixed(2)}°/d`;
         const tags = [];
         if (pl.isRetrograde) {
-          tags.push(`<span class="graha-tag retro" title="Retrograde apparent motion (vakragatiḥ)">${isDeva ? 'वक्री' : 'vakrī'} ℞</span>`);
+          tags.push(`<span class="graha-tag retro" title="Retrograde apparent motion (vakragatiḥ)">${isDeva ? 'वक्री' : 'vakrī'}</span>`);
         }
         if (pl.isCombust) {
           tags.push(`<span class="graha-tag combust" title="Within ${pl.isRetrograde ? pl.astaRetroDeg : pl.astaDirectDeg}° of Sun (astamayaḥ — ${pl.elongFromSunDeg.toFixed(1)}°)">${isDeva ? 'अस्तः' : 'astaḥ'}</span>`);
@@ -584,6 +651,10 @@ function restoreLocationPreferences() {
     if (savedScript === 'deva' || savedScript === 'iast') {
       state.scriptMode = savedScript;
     }
+    const savedMasa = localStorage.getItem(STORAGE_MASA_KEY);
+    if (savedMasa === 'amanta' || savedMasa === 'purnimanta') {
+      state.masaSystem = savedMasa;
+    }
     const savedScales = localStorage.getItem(STORAGE_LABEL_SCALE_KEY);
     if (savedScales) {
       const parsed = JSON.parse(savedScales);
@@ -640,6 +711,39 @@ function setLabelsVisibleUI(visible) {
   if ($('btn-labels')) $('btn-labels').classList.toggle('active', show);
   if ($('chk-labels-pop')) $('chk-labels-pop').checked = show;
   if ($('chk-labels-panel')) $('chk-labels-panel').checked = show;
+}
+
+function setRashisVisibleUI(visible) {
+  const show = Boolean(visible);
+  state.showRashis = show;
+  if (state.scene) state.scene.setRashisVisible(show);
+  if ($('chk-rashis-pop')) $('chk-rashis-pop').checked = show;
+  if ($('chk-rashis-panel')) $('chk-rashis-panel').checked = show;
+}
+
+function setNakshatrasVisibleUI(visible) {
+  const show = Boolean(visible);
+  state.showNakshatras = show;
+  if (state.scene) state.scene.setNakshatrasVisible(show);
+  if ($('chk-nakshatras-pop')) $('chk-nakshatras-pop').checked = show;
+  if ($('chk-nakshatras-panel')) $('chk-nakshatras-panel').checked = show;
+}
+
+function syncMasaSystemUI() {
+  document.querySelectorAll('.masa-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.masaSystem === state.masaSystem);
+  });
+}
+
+function setMasaSystemUI(sys) {
+  state.masaSystem = sys === 'purnimanta' ? 'purnimanta' : 'amanta';
+  try {
+    localStorage.setItem(STORAGE_MASA_KEY, state.masaSystem);
+  } catch {
+    // Ignore storage errors
+  }
+  syncMasaSystemUI();
+  refreshFrame(false, true);
 }
 
 function setNakAsterismsVisibleUI(visible) {
@@ -1047,11 +1151,19 @@ function bindEvents() {
 
   $('chk-labels-pop')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
   $('chk-labels-panel')?.addEventListener('change', (e) => setLabelsVisibleUI(e.target.checked));
+  $('chk-rashis-pop')?.addEventListener('change', (e) => setRashisVisibleUI(e.target.checked));
+  $('chk-rashis-panel')?.addEventListener('change', (e) => setRashisVisibleUI(e.target.checked));
+  $('chk-nakshatras-pop')?.addEventListener('change', (e) => setNakshatrasVisibleUI(e.target.checked));
+  $('chk-nakshatras-panel')?.addEventListener('change', (e) => setNakshatrasVisibleUI(e.target.checked));
   $('chk-nak-stars-pop')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
   $('chk-nak-stars-panel')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
   $('chk-navagrahas-pop')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-navagrahas-panel')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-navagrahas-almanac')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
+
+  document.querySelectorAll('.masa-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setMasaSystemUI(btn.dataset.masaSystem));
+  });
   $('label-size-pop')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
   $('label-size-panel')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
 

@@ -469,6 +469,7 @@ export class PlanetariumScene {
     this.focusMode = 'overview';
     this.theme = 'dark';
     this.showLabels = true;
+    this.showRashis = true;
     this.showNakshatras = true;
     this.showLunarPlane = true;
     this.showNakAsterisms = true;
@@ -750,8 +751,10 @@ export class PlanetariumScene {
     };
 
     // 1. INNER RING: 12 Rāśayaḥ (Warm Gold / Amber family)
-    this.siderealGroup.add(makeCircleLine(R_RASHI_IN,  0xf6b94c, 0.55, 0.012));
-    this.siderealGroup.add(makeCircleLine(R_RASHI_OUT, 0xf6b94c, 0.65, 0.012));
+    this.rashiGroup = new THREE.Group();
+    this.siderealGroup.add(this.rashiGroup);
+    this.rashiGroup.add(makeCircleLine(R_RASHI_IN,  0xf6b94c, 0.55, 0.012));
+    this.rashiGroup.add(makeCircleLine(R_RASHI_OUT, 0xf6b94c, 0.65, 0.012));
 
     this.rashiMeshes = [];
     this.rashiLabels = [];
@@ -770,7 +773,7 @@ export class PlanetariumScene {
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
-      this.siderealGroup.add(mesh);
+      this.rashiGroup.add(mesh);
       this.rashiMeshes.push(mesh);
 
       // Gold radial divider spoke between Rāśayaḥ
@@ -778,13 +781,13 @@ export class PlanetariumScene {
         new THREE.Vector3(Math.cos(a0) * R_RASHI_IN,  0.014, -Math.sin(a0) * R_RASHI_IN),
         new THREE.Vector3(Math.cos(a0) * R_RASHI_OUT, 0.014, -Math.sin(a0) * R_RASHI_OUT),
       ]);
-      this.siderealGroup.add(new THREE.Line(spGeo, new THREE.LineBasicMaterial({ color: 0xffcf70, transparent: true, opacity: 0.5 })));
+      this.rashiGroup.add(new THREE.Line(spGeo, new THREE.LineBasicMaterial({ color: 0xffcf70, transparent: true, opacity: 0.5 })));
 
       const midA = (idx + 0.5) * 30 * DEG2RAD;
       const rMid = (R_RASHI_IN + R_RASHI_OUT) * 0.5;
       const lbl = createFlatRingLabel(r.name, '#ffd98a', 29, 0.35);
       lbl.position.set(Math.cos(midA) * rMid, 0.16, -Math.sin(midA) * rMid);
-      this.siderealGroup.add(lbl);
+      this.rashiGroup.add(lbl);
       this.rashiLabels.push(lbl);
     });
 
@@ -1030,10 +1033,32 @@ export class PlanetariumScene {
     });
   }
 
+  setRashisVisible(visible) {
+    this.showRashis = Boolean(visible);
+    if (this.rashiGroup) this.rashiGroup.visible = this.showRashis;
+    this.rashiLabels.forEach((l) => { l.visible = this.showLabels && this.showRashis; });
+    if (this.rashiProjRay) {
+      this.rashiProjRay.visible = this.showRashis && (this.focusMode === 'nakshatra');
+    }
+  }
+
+  setNakshatrasVisible(visible) {
+    this.showNakshatras = Boolean(visible);
+    if (this.nakGroup) this.nakGroup.visible = this.showNakshatras;
+    if (this.yogataraGroup) this.yogataraGroup.visible = this.showNakshatras;
+    if (this.nakAsterismGroup) {
+      this.nakAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
+    }
+    this.nakLabels.forEach((l) => { l.visible = this.showLabels && this.showNakshatras; });
+    if (this.nakProjRay) {
+      this.nakProjRay.visible = this.showNakshatras && (this.focusMode === 'nakshatra' || this.focusMode === 'overview');
+    }
+  }
+
   setNakAsterismsVisible(visible) {
     this.showNakAsterisms = Boolean(visible);
     if (this.nakAsterismGroup) {
-      this.nakAsterismGroup.visible = this.showNakAsterisms;
+      this.nakAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
     }
   }
 
@@ -1086,11 +1111,11 @@ export class PlanetariumScene {
       );
       bodyGroup.add(sphere);
 
-      // Iconic tilted rings for Saturn (śaniḥ)
+      // Saturn (śaniḥ) rings — oriented each frame from SPICE pxform('IAU_SATURN', 'TRUE_ECLIPTIC_OF_DATE')
+      let ringMesh = null;
       if (p.id === 'saturn') {
         const sRingGeo = new THREE.RingGeometry(p.radius * 1.42, p.radius * 2.25, 48);
-        sRingGeo.rotateX(Math.PI / 2 - 26.7 * DEG2RAD);
-        const sRingMesh = new THREE.Mesh(
+        ringMesh = new THREE.Mesh(
           sRingGeo,
           new THREE.MeshBasicMaterial({
             color: 0xe9dcb2,
@@ -1100,7 +1125,7 @@ export class PlanetariumScene {
             depthWrite: false,
           })
         );
-        bodyGroup.add(sRingMesh);
+        bodyGroup.add(ringMesh);
       }
 
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -1151,6 +1176,7 @@ export class PlanetariumScene {
         def: p,
         bodyGroup,
         sphere,
+        ringMesh,
         glow,
         label,
         dropLine,
@@ -1465,7 +1491,7 @@ export class PlanetariumScene {
     if (this.planetItems) {
       this.planetItems.forEach((item) => {
         const base = isDeva ? item.def.deva : item.def.name;
-        const txt = item.lastRetro ? `${base} ℞` : base;
+        const txt = item.lastRetro ? `${base} (${isDeva ? 'वक्री' : 'vakrī'})` : base;
         updateLabelSprite(item.label, txt, undefined, sc);
       });
     }
@@ -1499,7 +1525,7 @@ export class PlanetariumScene {
     if (this.planetItems) {
       this.planetItems.forEach((item) => { item.label.visible = visible; });
     }
-    this.rashiLabels.forEach((l) => { l.visible = visible; });
+    this.rashiLabels.forEach((l) => { l.visible = visible && this.showRashis; });
     this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras; });
   }
 
@@ -1512,8 +1538,8 @@ export class PlanetariumScene {
     this.tithiTicksLines.visible = (mode === 'tithi');
 
     this.yogaGroup.visible = (mode === 'yoga');
-    this.nakProjRay.visible = (mode === 'nakshatra' || mode === 'overview');
-    this.rashiProjRay.visible = (mode === 'nakshatra');
+    this.nakProjRay.visible = this.showNakshatras && (mode === 'nakshatra' || mode === 'overview');
+    this.rashiProjRay.visible = this.showRashis && (mode === 'nakshatra');
     this.lunarPlaneDisk.visible = this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
     this.lunarPlaneMat.opacity = mode === 'nodes' ? 0.24 : 0.10;
     this.eclipticDiskMat.opacity = mode === 'nodes' ? 0.15 : 0.08;
@@ -1753,6 +1779,10 @@ export class PlanetariumScene {
 
         const pos = eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
         item.bodyGroup.position.copy(pos);
+        if (item.ringMesh && p.poleEcl) {
+          const poleScene = new THREE.Vector3(p.poleEcl[0], p.poleEcl[2], -p.poleEcl[1]).normalize();
+          item.ringMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), poleScene);
+        }
         const foot = new THREE.Vector3(pos.x, 0.014, pos.z);
         item.dropLine.geometry.setFromPoints([pos, foot]);
         item.footDot.position.copy(foot);
@@ -1762,7 +1792,7 @@ export class PlanetariumScene {
 
         if (item.lastRetro !== p.isRetrograde) {
           const base = isDeva ? p.deva : p.name;
-          updateLabelSprite(item.label, p.isRetrograde ? `${base} ℞` : base, undefined, this.labelScale);
+          updateLabelSprite(item.label, p.isRetrograde ? `${base} (${isDeva ? 'वक्री' : 'vakrī'})` : base, undefined, this.labelScale);
           item.lastRetro = p.isRetrograde;
         }
         item.label.visible = this.showLabels;

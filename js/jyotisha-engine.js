@@ -156,6 +156,65 @@ export const CLASSICAL_PLANETS = Object.freeze([
   { id: 'saturn',  target: 'SATURN',  name: 'śaniḥ',       deva: 'शनिः',       en: 'Saturn',  color: '#dfd19e', hex: 0xdfd19e, radius: 0.16, orbitR: 5.83, astaDirectDeg: 15, astaRetroDeg: 15, trailDays: 120 },
 ]);
 
+// 12 Lunar Months (cāndramāsāḥ) & 6 Classical Seasons (ṛtavaḥ) in Prathamā Vibhakti
+export const MASAS = Object.freeze([
+  { index: 0,  name: 'caitraḥ',     deva: 'चैत्रः',     rituIdx: 0 },
+  { index: 1,  name: 'vaiśākhaḥ',   deva: 'वैशाखः',     rituIdx: 0 },
+  { index: 2,  name: 'jyeṣṭhaḥ',    deva: 'ज्येष्ठः',    rituIdx: 1 },
+  { index: 3,  name: 'āṣāḍhaḥ',     deva: 'आषाढः',      rituIdx: 1 },
+  { index: 4,  name: 'śrāvaṇaḥ',    deva: 'श्रावणः',     rituIdx: 2 },
+  { index: 5,  name: 'bhādrapadaḥ', deva: 'भाद्रपदः',   rituIdx: 2 },
+  { index: 6,  name: 'āśvinaḥ',     deva: 'आश्विनः',    rituIdx: 3 },
+  { index: 7,  name: 'kārttikaḥ',   deva: 'कार्तिकः',   rituIdx: 3 },
+  { index: 8,  name: 'mārgaśīrṣaḥ', deva: 'मार्गशीर्षः', rituIdx: 4 },
+  { index: 9,  name: 'pauṣaḥ',      deva: 'पौषः',       rituIdx: 4 },
+  { index: 10, name: 'māghaḥ',      deva: 'माघः',       rituIdx: 5 },
+  { index: 11, name: 'phālgunaḥ',   deva: 'फाल्गुनः',   rituIdx: 5 },
+]);
+
+export const RITUS = Object.freeze([
+  { index: 0, name: 'vasantaḥ', deva: 'वसन्तः', en: 'Spring' },
+  { index: 1, name: 'grīṣmaḥ',  deva: 'ग्रीष्मः', en: 'Summer' },
+  { index: 2, name: 'varṣāḥ',   deva: 'वर्षाः',   en: 'Monsoon' },
+  { index: 3, name: 'śarat',    deva: 'शरत्',     en: 'Autumn' },
+  { index: 4, name: 'hemantaḥ', deva: 'हेमन्तः',  en: 'Pre-winter' },
+  { index: 5, name: 'śiśiraḥ',  deva: 'शिशिरः',   en: 'Winter' },
+]);
+
+// 60-year prabhavādi saṁvatsaraḥ cycle (anchored: prabhavaḥ = Śaka 1909 / 1987–88 CE)
+export const SAMVATSARAS = Object.freeze([
+  { name: 'prabhavaḥ',     deva: 'प्रभवः' },      { name: 'vibhavaḥ',     deva: 'विभवः' },
+  { name: 'śuklaḥ',        deva: 'शुक्लः' },      { name: 'pramodūtaḥ',   deva: 'प्रमोदूतः' },
+  { name: 'prajotpattiḥ',  deva: 'प्रजोत्पत्तिः' },{ name: 'āṅgirasaḥ',    deva: 'आङ्गिरसः' },
+  { name: 'śrīmukhaḥ',     deva: 'श्रीमुखः' },    { name: 'bhāvaḥ',       deva: 'भावः' },
+  { name: 'yuva',          deva: 'युव' },         { name: 'dhātā',        deva: 'धाता' },
+  { name: 'īśvaraḥ',       deva: 'ईश्वरः' },      { name: 'bahudhānyaḥ',  deva: 'बहुधान्यः' },
+  { name: 'pramāthī',      deva: 'प्रमाथी' },     { name: 'vikramaḥ',     deva: 'विक्रमः' },
+  { name: 'vṛṣaḥ',         deva: 'वृषः' },        { name: 'citrabhānuḥ',  deva: 'चित्रभानुः' },
+  { name: 'svabhānuḥ',     deva: 'स्वभानुः' },    { name: 'tāraṇaḥ',      deva: 'तारणः' },
+  { name: 'pārthivaḥ',     deva: 'पार्थिवः' },    { name: 'vyayaḥ',       deva: 'व्ययः' },
+  { name: 'sarvajit',      deva: 'सर्वजित्' },    { name: 'sarvadhārī',   deva: 'सर्वधारी' },
+  { name: 'virodhī',       deva: 'विरोधी' },      { name: 'vikṛtiḥ',      deva: 'विकृतिः' },
+  { name: 'kharaḥ',        deva: 'खरः' },         { name: 'nandanaḥ',     deva: 'नन्दनः' },
+  { name: 'vijayaḥ',       deva: 'विजयः' },       { name: 'jayaḥ',        deva: 'जयः' },
+  { name: 'manmathaḥ',     deva: 'मन्मथः' },      { name: 'durmukhiḥ',    deva: 'दुर्मुखिः' },
+  { name: 'hevilambiḥ',    deva: 'हेविलम्बिः' },  { name: 'vilambiḥ',     deva: 'विलम्बिः' },
+  { name: 'vikārī',        deva: 'विकारी' },      { name: 'śārvarī',      deva: 'शार्वरी' },
+  { name: 'plavaḥ',        deva: 'प्लवः' },       { name: 'śubhakṛt',     deva: 'शुभकृत्' },
+  { name: 'śobhakṛt',      deva: 'शोभकृत्' },     { name: 'krodhī',       deva: 'क्रोधी' },
+  { name: 'viśvāvasuḥ',    deva: 'विश्वावसुः' },  { name: 'parābhavaḥ',   deva: 'पराभवः' },
+  { name: 'plavaṅgaḥ',     deva: 'प्लवङ्गः' },    { name: 'kīlakaḥ',      deva: 'कीलकः' },
+  { name: 'saumyaḥ',       deva: 'सौम्यः' },      { name: 'sādhāraṇaḥ',   deva: 'साधारणः' },
+  { name: 'virodhakṛt',    deva: 'विरोधकृत्' },   { name: 'parīdhāvī',    deva: 'परीधावी' },
+  { name: 'pramādīcaḥ',    deva: 'प्रमादीचः' },   { name: 'ānandaḥ',      deva: 'आनन्दः' },
+  { name: 'rākṣasaḥ',      deva: 'राक्षसः' },     { name: 'nalaḥ',        deva: 'नलः' },
+  { name: 'piṅgalaḥ',      deva: 'पिङ्गलः' },     { name: 'kālayuktaḥ',   deva: 'कालयुक्तः' },
+  { name: 'siddhārthī',    deva: 'सिद्धार्थी' },  { name: 'raudrī',       deva: 'रौद्री' },
+  { name: 'durmatiḥ',      deva: 'दुर्मतिः' },    { name: 'dundubhiḥ',    deva: 'दुन्दुभिः' },
+  { name: 'rudhirodgārī',  deva: 'रुधिरोद्गारी' },{ name: 'raktākṣī',     deva: 'रक्ताक्षी' },
+  { name: 'krodhanaḥ',     deva: 'क्रोधनः' },     { name: 'akṣayaḥ',      deva: 'अक्षयः' },
+]);
+
 const CHARA_KARANAS = [
   { name: 'bavaḥ',    deva: 'बवः',    kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
   { name: 'bālavaḥ',  deva: 'बालवः',  kind: 'caram (Movable)', kindDeva: 'चरम् (Movable)' },
@@ -375,6 +434,13 @@ export const ASTRONOMICAL_PRESETS = Object.freeze([
     sub: 'Vernal Equinox (0° sāyanam vs. ~335.8° nirayanam)',
     utcIso: '2026-03-20T14:46:00Z',
     mode: 'nakshatra',
+  },
+  {
+    id: 'adhika-2026',
+    label: 'May 25, 2026 adhika-jyeṣṭhaḥ',
+    sub: 'Intercalary leap month (0 solar saṅkrāntiḥ)',
+    utcIso: '2026-05-25T12:00:00Z',
+    mode: 'overview',
   },
 ]);
 
@@ -699,6 +765,11 @@ export class JyotishaEngine {
       conjunctions = pRes.conjunctions;
     }
 
+    // 7. Lunar Month (cāndramāsaḥ), adhikamāsaḥ, ṛtuḥ, saṁvatsaraḥ & uttarāyaṇam/dakṣiṇāyanam
+    const calendar = this.computeLunarCalendar(
+      et, dateUtc, ayanamsaId, ayanamsaDeg, sunGeo.lonDeg, sunLonSid, tithiIdx, options.masaSystem || 'amanta'
+    );
+
     return {
       et,
       dateUtc,
@@ -714,6 +785,7 @@ export class JyotishaEngine {
       gastDeg: getGASTDeg(dateUtc, et, eop, this.pck),
       localTime: solarDay.localTime,
       udaya,
+      calendar,
       planets,
       conjunctions,
       sun: {
@@ -796,6 +868,103 @@ export class JyotishaEngine {
   }
 
   /**
+   * Compute cāndramāsaḥ (amāntaḥ / pūrṇimāntaḥ), adhikamāsaḥ (intercalary leap month
+   * when two consecutive amāvāsyāḥ fall inside a single solar rāśiḥ), ṛtuḥ,
+   * 60-year prabhavādi saṁvatsaraḥ (Śaka/Vikrama), and tropical vs. sidereal ayanam.
+   */
+  computeLunarCalendar(et, dateUtc, ayanamsaId, ayanamsaDeg, sunLonTropDeg, sunLonSidDeg, tithiIdx, masaSystem = 'amanta') {
+    const isUttaraTrop = sunLonTropDeg >= 270 || sunLonTropDeg < 90;
+    const isUttaraSid = sunLonSidDeg >= 270 || sunLonSidDeg < 90;
+    const ayanaTropical = isUttaraTrop
+      ? { name: 'uttarāyaṇam', deva: 'उत्तरायणम्', dir: 'Northward (Dec 21 → Jun 21)' }
+      : { name: 'dakṣiṇāyanam', deva: 'दक्षिणायनम्', dir: 'Southward (Jun 21 → Dec 21)' };
+    const ayanaSidereal = isUttaraSid
+      ? { name: 'uttarāyaṇam', deva: 'उत्तरायणम्', dir: 'makara → mithunam' }
+      : { name: 'dakṣiṇāyanam', deva: 'दक्षिणायनम्', dir: 'karkaṭa → dhanuḥ' };
+
+    // Distance to next sidereal Makara (270°) or Karkata (90°) saṅkrāntiḥ
+    const nextSidTarget = isUttaraSid ? 90 : 270;
+    const degToNextSidSolstice = mod360(nextSidTarget - sunLonSidDeg);
+    const ayanaDiffers = isUttaraTrop !== isUttaraSid;
+
+    // Bracket active synodic month (previous amāvāsyā -> next amāvāsyā)
+    const tPrevNew = this.findNextElongation(et, 0, -1);
+    const tNextNew = this.findNextElongation(et, 0, +1);
+
+    let amantaIdx = Math.floor(mod360(sunLonSidDeg + 30) / 30) % 12;
+    let isAdhika = false;
+    let isKshaya = false;
+    let prevNewRashi = null;
+    let nextNewRashi = null;
+
+    if (tPrevNew !== null && tNextNew !== null) {
+      const sunSidAt = (t) => {
+        const e = getEarthOrientationParams(t);
+        const s = j2000ToFrames(this.spk.spkezr('SUN', t, 'LT+S', 'EARTH').state.slice(0, 3), e);
+        return mod360(s.lonDeg - getAyanamsaDeg(t, ayanamsaId, e));
+      };
+      const rStart = Math.min(11, Math.floor(sunSidAt(tPrevNew) / 30));
+      const rEnd = Math.min(11, Math.floor(sunSidAt(tNextNew) / 30));
+      prevNewRashi = RASHIS[rStart];
+      nextNewRashi = RASHIS[rEnd];
+
+      const crossed = (rEnd - rStart + 12) % 12;
+      if (crossed === 0) {
+        // Zero solar saṅkrāntiḥ between consecutive amāvāsyāḥ -> adhikamāsaḥ!
+        isAdhika = true;
+        amantaIdx = (rStart + 1) % 12;
+      } else if (crossed === 2) {
+        isKshaya = true;
+        amantaIdx = (rStart + 1) % 12;
+      } else {
+        amantaIdx = rEnd;
+      }
+    }
+
+    const isKrishna = tithiIdx >= 15;
+    // In pūrṇimāntaḥ, kṛṣṇapakṣaḥ of a normal month belongs to the next lunar month;
+    // an adhikamāsaḥ spans amāvāsyā -> amāvāsyā identically in both traditions.
+    let activeIdx = amantaIdx;
+    if (masaSystem === 'purnimanta' && isKrishna && !isAdhika) {
+      activeIdx = (amantaIdx + 1) % 12;
+    }
+
+    const masa = MASAS[activeIdx];
+    const amantaMasa = MASAS[amantaIdx];
+    const ritu = RITUS[amantaMasa.rituIdx];
+
+    // Śaka & Vikrama year + 60-year prabhavādi saṁvatsaraḥ (changes at caitra śukla pratipadā)
+    const gregYear = dateUtc.getUTCFullYear();
+    const gregMonth = dateUtc.getUTCMonth() + 1; // 1..12
+    const beforeUgadi = gregMonth <= 4 && amantaIdx >= 8;
+    const shakaYear = gregYear - (beforeUgadi ? 79 : 78);
+    const vikramaYear = shakaYear + 135;
+    const samvatsaraIdx = (((shakaYear - 1909) % 60) + 60) % 60;
+    const samvatsara = SAMVATSARAS[samvatsaraIdx];
+
+    return {
+      masaSystem,
+      masa,
+      amantaMasa,
+      isAdhika,
+      isKshaya,
+      prevNewDate: tPrevNew !== null ? this.lsk.etToDate(tPrevNew) : null,
+      nextNewDate: tNextNew !== null ? this.lsk.etToDate(tNextNew) : null,
+      prevNewRashi,
+      nextNewRashi,
+      ritu,
+      shakaYear,
+      vikramaYear,
+      samvatsara,
+      ayanaTropical,
+      ayanaSidereal,
+      ayanaDiffers,
+      degToNextSidSolstice,
+      ayanamsaDeg,
+    };
+  }
+
+  /**
    * Compute apparent (LT+S) geocentric positions, retrograde motion (vakragatiḥ),
    * combustion (astamayaḥ), and close conjunctions (grahayutiḥ) for the 5 classical planets.
    */
@@ -841,10 +1010,24 @@ export class JyotishaEngine {
       const astaOrb = isRetrograde ? p.astaRetroDeg : p.astaDirectDeg;
       const isCombust = elongFromSunDeg <= astaOrb;
 
+      // SPICE IAU_SATURN north pole rotated into True Ecliptic of Date (for accurate 3D ring orientation)
+      let poleEcl = null;
+      let ringTiltDeg = null;
+      if (p.id === 'saturn') {
+        const R_sat = pxform('IAU_SATURN', 'TRUE_ECLIPTIC_OF_DATE', et - app.lt, this.pck, eop);
+        if (R_sat) {
+          poleEcl = mxv(R_sat, [0, 0, 1]);
+          const sinB = -(uEcl[0] * poleEcl[0] + uEcl[1] * poleEcl[1] + uEcl[2] * poleEcl[2]);
+          ringTiltDeg = Math.asin(Math.max(-1, Math.min(1, sinB))) * RAD2DEG;
+        }
+      }
+
       planets.push({
         ...p,
         ...f,
         unitEcl: uEcl,
+        poleEcl,
+        ringTiltDeg,
         lonSidDeg,
         distAU: f.distKm / AU_KM,
         ltSec: app.lt,
