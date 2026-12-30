@@ -652,6 +652,9 @@ function renderUI(snap, hasBoundaries) {
   const aySys = AYANAMSA_SYSTEMS[state.ayanamsa];
   $('val-ayanamsa-dms').textContent = `${formatDMS(snap.ayanamsaDeg)} (${snap.ayanamsaDeg.toFixed(4)}°)`;
   $('val-ayanamsa-desc').textContent = aySys.desc;
+  if ($('val-ayanamsa-short')) {
+    $('val-ayanamsa-short').textContent = `${snap.ayanamsaDeg.toFixed(2)}°`;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -699,7 +702,7 @@ function restoreLocationPreferences() {
         if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
       }
     }
-    // Optional URL query parameter overrides (e.g. ?navagrahas=1&rashis=0&nodes=0&ay=raman&masa=purnimanta)
+    // Optional URL query parameter overrides (e.g. ?navagrahas=1&rashis=0&nodes=0&ay=tropical&masa=purnimanta)
     const params = new URLSearchParams(window.location.search);
     const parseBoolParam = (key) => {
       const v = params.get(key);
@@ -761,6 +764,7 @@ function applyFeatureTogglesToUI() {
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = state.showNavagrahas;
   if ($('chk-navagrahas-tab')) $('chk-navagrahas-tab').checked = state.showNavagrahas;
   if ($('ayanamsa-select')) $('ayanamsa-select').value = state.ayanamsa;
+  if ($('ayanamsa-select-almanac')) $('ayanamsa-select-almanac').value = state.ayanamsa;
   if ($('chk-topocentric')) $('chk-topocentric').checked = state.topocentric;
 }
 
@@ -1453,12 +1457,17 @@ function bindEvents() {
     setPlaying(true);
   });
 
-  // Ayanamsa selector
-  $('ayanamsa-select').addEventListener('change', (e) => {
-    state.ayanamsa = e.target.value;
+  // Ayanamsa selector (synced between Almanac card & Time/Location panel)
+  const onAyanamsaChange = (val) => {
+    if (!AYANAMSA_SYSTEMS[val]) return;
+    state.ayanamsa = val;
+    if ($('ayanamsa-select')) $('ayanamsa-select').value = val;
+    if ($('ayanamsa-select-almanac')) $('ayanamsa-select-almanac').value = val;
     saveFeaturePreferences();
     refreshFrame(true, true);
-  });
+  };
+  $('ayanamsa-select').addEventListener('change', (e) => onAyanamsaChange(e.target.value));
+  $('ayanamsa-select-almanac')?.addEventListener('change', (e) => onAyanamsaChange(e.target.value));
 
   // Quick location buttons (Topbar pill + Panchanga bar + Sunrise jump)
   const openLocationSettings = () => {

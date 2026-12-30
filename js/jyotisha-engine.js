@@ -4,7 +4,7 @@
  * Driven strictly by real NASA JPL SPICE state vectors (from spice-reader.js).
  * Computes:
  *   - J2000 Equatorial -> Mean Equatorial -> True Ecliptic of Date (IAU precession + nutation)
- *   - Ayanamsa models (Lahiri/Chitrapaksha, Raman, KP, Fagan-Bradley, Tropical Sayana)
+ *   - Ayanamsa models (Lahiri/citrapakṣaḥ & Tropical sāyanam)
  *   - All 5 Panchanga elements: Tithi, Vasara (sunrise-based), Nakshatra (+ Pada), Yoga, Karana
  *   - Exact Tithi / Nakshatra / Yoga boundary times via bisection on SPICE
  *   - True (osculating) & Mean Rahu/Ketu lunar orbital nodes, orbital inclination & eclipse proximity
@@ -242,22 +242,6 @@ export const AYANAMSA_SYSTEMS = Object.freeze({
     deva: 'लाहिरी (चित्रपक्षः)',
     desc: 'Official Indian Calendar Reform Committee / Rashtriya Panchanga (23°15′00″ at 1956-03-21 → 23°51′40.0″ Mean at J2000)',
     j2000Deg: 23 + 51 / 60 + 40.0 / 3600, // 23.86111111° Mean at J2000.0
-    useNutation: true,
-  },
-  raman: {
-    id: 'raman',
-    name: 'B. V. Raman',
-    deva: 'रामन्-अयनांशः',
-    desc: 'Classical B. V. Raman sidereal zero-point',
-    j2000Deg: 22 + 27 / 60 + 37.6 / 3600,
-    useNutation: false,
-  },
-  fagan: {
-    id: 'fagan',
-    name: 'Fagan–Bradley',
-    deva: 'फेगन्-ब्रेड्ली',
-    desc: 'Western sidereal reference (~0.88° ahead of Lahiri)',
-    j2000Deg: 24 + 44 / 60 + 12.1 / 3600,
     useNutation: true,
   },
   tropical: {

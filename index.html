@@ -430,6 +430,16 @@
               </div>
               <div id="val-ayana-gap" class="ayana-gap hidden"></div>
             </div>
+            <div class="calendar-ayanamsa-row">
+              <label for="ayanamsa-select-almanac" class="ayana-k">
+                <span data-deva="अयनांशः" data-iast="ayanāṁśaḥ">ayanāṁśaḥ</span>
+                <span id="val-ayanamsa-short" class="ayanamsa-short-val">—</span>
+              </label>
+              <select id="ayanamsa-select-almanac" class="compact-select" aria-label="Select ayanāṁśaḥ system">
+                <option value="lahiri">Lahiri (citrapakṣaḥ)</option>
+                <option value="tropical">Tropical (sāyanam, 0°)</option>
+              </select>
+            </div>
           </article>
 
         </section>
@@ -579,8 +589,6 @@
             <div class="control-title"><span data-deva="अयनांशः" data-iast="ayanāṁśaḥ">ayanāṁśaḥ</span> (Sidereal vs. Tropical)</div>
             <select id="ayanamsa-select" class="full-select">
               <option value="lahiri">Lahiri / citrapakṣaḥ (Official Indian Standard)</option>
-              <option value="raman">B. V. Raman</option>
-              <option value="fagan">Fagan–Bradley</option>
               <option value="tropical">Tropical (sāyanam — 0° ayanāṁśaḥ)</option>
             </select>
             <div class="ayanamsa-readout">

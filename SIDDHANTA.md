@@ -96,9 +96,7 @@ $$
 \lambda_{\mathrm{nir}} = (\lambda_{\mathrm{say}} - A) \bmod 360^\circ
 $$
 
-Alternative selectable references:
-- **B. V. Raman:** $22^\circ 27' 37.6'' + p _ A(T)/3600$
-- **Fagan–Bradley:** $24^\circ 44' 12.1'' + (p _ A(T) + \Delta\psi)/3600$
+For comparison against the moving Vernal Equinox:
 - **Tropical (*sāyanam*):** $A = 0^\circ$
 
 ---
