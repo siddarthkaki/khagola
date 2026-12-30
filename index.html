@@ -256,9 +256,9 @@
           <span class="tab-deva" data-deva="पञ्चाङ्गम्" data-iast="pañcāṅgam">pañcāṅgam</span>
           <span class="tab-en">Almanac</span>
         </button>
-        <button class="panel-tab" data-tab="nodes" role="tab" aria-selected="false">
-          <span class="tab-deva" data-deva="राहुकेतू" data-iast="rāhuketū">rāhuketū</span>
-          <span class="tab-en">Nodes</span>
+        <button class="panel-tab" data-tab="navagrahas" role="tab" aria-selected="false">
+          <span class="tab-deva" data-deva="नवग्रहाः" data-iast="navagrahāḥ">navagrahāḥ</span>
+          <span class="tab-en">Planets &amp; Nodes</span>
         </button>
         <button class="panel-tab" data-tab="controls" role="tab" aria-selected="false">
           <span class="tab-deva" data-deva="कालदेशौ" data-iast="kāladeśau">kāladeśau</span>
@@ -432,14 +432,18 @@
             </div>
           </article>
 
+        </section>
+
+        <!-- TAB 2: NAVAGRAHAS (9 GRAHAS: 5 CLASSICAL PLANETS + RAHU & KETU NODES) -->
+        <section id="tab-navagrahas" class="tab-pane">
           <!-- Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ) -->
           <div id="navagraha-card" class="p-card navagraha-card">
             <div class="control-row">
               <div class="control-title" style="margin:0;">
-                <span data-deva="नवग्रहाः" data-iast="navagrahāḥ">navagrahāḥ</span> — Show All 9
+                <span data-deva="पञ्चताराग्रहाः" data-iast="pañcatārāgrahāḥ">pañcatārāgrahāḥ</span> — Show All 9
               </div>
               <label class="toggle-check">
-                <input id="chk-navagrahas-almanac" type="checkbox" />
+                <input id="chk-navagrahas-tab" type="checkbox" />
                 <span>Show</span>
               </label>
             </div>
@@ -448,12 +452,9 @@
               <div id="navagraha-conj" class="navagraha-conj hidden"></div>
             </div>
           </div>
-        </section>
 
-        <!-- TAB 2: RAHU & KETU (ORBITAL NODES) -->
-        <section id="tab-nodes" class="tab-pane">
           <div class="section-intro">
-            <strong>rāhuḥ ☊</strong> (Ascending Node) and <strong>ketuḥ ☋</strong> (Descending Node) are the exact geometric points where the Moon’s ~5.14° tilted orbit intersects the Earth–Sun Ecliptic plane —
+            <strong>rāhuḥ ☊</strong> (Ascending Node) and <strong>ketuḥ ☋</strong> (Descending Node) are the two <em>chāyāgrahau</em> (shadow grahas) — the exact geometric points where the Moon’s ~5.14° tilted orbit intersects the Earth–Sun Ecliptic plane:
             <code>n̂ = (ĥ<sub>ecl</sub> × ĥ<sub>moon</sub>) / ‖…‖</code>.
           </div>
 

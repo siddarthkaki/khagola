@@ -42,6 +42,8 @@
       projectEclipticToRim,
     } from '../js/jyotisha-engine.js';
     import { NAKSHATRA_ASTERISM_STARS, NAKSHATRA_ASTERISMS } from '../js/nakshatra-asterisms.js';
+    import { HIPPARCOS_STARS, HIPPARCOS_STAR_COUNT, bvToRgb } from '../js/hipparcos-stars.js';
+    import { pxform, mxv } from '../js/spice-reader.js';
 
     const SEC_PER_JULIAN_YEAR = 365.25 * 86400;
     const R_NAK_OUT = 7.82;
@@ -263,6 +265,59 @@
         `${antaresSid.toFixed(2)}° (${NAKSHATRAS[Math.floor(antaresSid / (360 / 27))].name})`,
         Math.floor(antaresSid / (360 / 27)) === 16 ? 'VERIFIED' : 'MISMATCH',
         Math.floor(antaresSid / (360 / 27)) === 16
+      );
+
+      // 8. Hipparcos Background Starfield (I/239/hip_main, Vmag <= 6.0) & SPICE Frame Alignment
+      const starTupleOk = HIPPARCOS_STARS.length === HIPPARCOS_STAR_COUNT * 4 && HIPPARCOS_STAR_COUNT >= 5000;
+      add(
+        'Hipparcos Starfield',
+        'Packed catalog integrity (Vmag <= 6.0)',
+        '>= 5,000 stars (4 values/star)',
+        `${HIPPARCOS_STAR_COUNT} stars (${HIPPARCOS_STARS.length} values)`,
+        starTupleOk ? 'EXACT' : 'MISMATCH',
+        starTupleOk
+      );
+      // Brightest star must be Sirius (Vmag ~ -1.44, RA ~ 101.29°, Dec ~ -16.71°)
+      const s0Ra = HIPPARCOS_STARS[0], s0Dec = HIPPARCOS_STARS[1], s0Mag = HIPPARCOS_STARS[2];
+      const siriusOk = Math.abs(s0Mag - (-1.44)) < 0.05 && Math.abs(s0Ra - 101.289) < 0.05 && Math.abs(s0Dec - (-16.713)) < 0.05;
+      add(
+        'Hipparcos Starfield',
+        'Brightest star is Sirius (HIP 32349)',
+        'V=-1.44, RA=101.29°, Dec=-16.71°',
+        `V=${s0Mag.toFixed(2)}, RA=${s0Ra.toFixed(2)}°, Dec=${s0Dec.toFixed(2)}°`,
+        siriusOk ? 'EXACT' : 'MISMATCH',
+        siriusOk
+      );
+      // Verify SPICE pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE') aligns Hipparcos Spica with computeYogataraEcliptic
+      const R_sky2026 = pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE', et2026, null, eop2026);
+      const spicaBgRa = 201.298 * DEG2RAD, spicaBgDec = -11.161 * DEG2RAD;
+      const spicaBgEcl = mxv(R_sky2026, [
+        Math.cos(spicaBgDec) * Math.cos(spicaBgRa),
+        Math.cos(spicaBgDec) * Math.sin(spicaBgRa),
+        Math.sin(spicaBgDec),
+      ]);
+      const spicaBgLon = mod360(Math.atan2(spicaBgEcl[1], spicaBgEcl[0]) * 180 / Math.PI);
+      const spicaYogaLon = computeYogataraEcliptic(NAKSHATRAS[13], et2026, eop2026).lonDeg;
+      const spicaAlignDiffArcmin = Math.abs(shortestAngleDeg(spicaBgLon, spicaYogaLon)) * 60;
+      add(
+        'Hipparcos Starfield',
+        'SPICE frame alignment (Spica bg vs. yogatārā @ 2026)',
+        '< 1.0′ (proper motion only)',
+        `Δλ = ${spicaAlignDiffArcmin.toFixed(3)}′`,
+        spicaAlignDiffArcmin < 1.0 ? 'ALIGNED' : 'DRIFT',
+        spicaAlignDiffArcmin < 1.0
+      );
+      // B-V color sanity: blue star (-0.23) has B > R; red star (+1.50) has R > B
+      const blueRgb = bvToRgb(-0.23);
+      const redRgb = bvToRgb(1.50);
+      const colorOk = blueRgb[2] > blueRgb[0] && redRgb[0] > redRgb[2];
+      add(
+        'Hipparcos Starfield',
+        'B−V chromaticity (blue O/B vs. red M stars)',
+        'B>R for B−V=-0.23; R>B for B−V=+1.50',
+        `blue=[${blueRgb.map(v=>v.toFixed(2)).join(',')}], red=[${redRgb.map(v=>v.toFixed(2)).join(',')}]`,
+        colorOk ? 'VERIFIED' : 'MISMATCH',
+        colorOk
       );
 
       // Render table

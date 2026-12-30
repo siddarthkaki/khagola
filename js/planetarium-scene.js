@@ -22,7 +22,9 @@ import {
   DEG2RAD, RASHIS, NAKSHATRAS, CLASSICAL_PLANETS, mod360,
   computeYogataraEcliptic, projectEclipticToRim,
 } from './jyotisha-engine.js';
+import { pxform } from './spice-reader.js';
 import { NAKSHATRA_ASTERISM_STARS, NAKSHATRA_ASTERISMS } from './nakshatra-asterisms.js';
+import { HIPPARCOS_STARS, HIPPARCOS_STAR_COUNT, bvToRgb } from './hipparcos-stars.js';
 
 const R_EARTH = 0.54;
 const R_MOON  = 2.85;
@@ -483,6 +485,7 @@ export class PlanetariumScene {
     this.lastYogataraEt = null;
     this.lastNakAsterismEt = null;
     this.lastPlanetTrailEt = null;
+    this.lastStarfieldEt = null;
     this.activeYogataraIdx = -1;
 
     this._initRenderer();
@@ -552,46 +555,85 @@ export class PlanetariumScene {
   }
 
   _initStarfield() {
-    const count = 1400;
+    // Real ESA Hipparcos Main Catalogue (I/239/hip_main) naked-eye sky (Vmag <= 6.0, 5,041 stars).
+    // Vertices are stored on the J2000 equatorial celestial sphere and rotated in O(1) each epoch
+    // via SPICE pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE') so the entire sky aligns with the ecliptic.
+    const count = HIPPARCOS_STAR_COUNT;
+    const R_SKY = 64;
     const pos = new Float32Array(count * 3);
     const cols = new Float32Array(count * 3);
-    let seed = 108;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const palette = [
-      new THREE.Color('#c8dcff'),
-      new THREE.Color('#ffffff'),
-      new THREE.Color('#ffe9c2'),
-      new THREE.Color('#a6c4ff'),
-    ];
+    const sizes = new Float32Array(count);
+    const alphas = new Float32Array(count);
+
     for (let i = 0; i < count; i++) {
-      const u = rand();
-      const v = rand();
-      const theta = 2 * Math.PI * u;
-      const phi = Math.acos(2 * v - 1);
-      const r = 54 + rand() * 18;
-      pos[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = r * Math.cos(phi);
-      pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      const c = palette[Math.floor(rand() * palette.length)];
-      const b = 0.45 + 0.55 * rand();
-      cols[i * 3]     = c.r * b;
-      cols[i * 3 + 1] = c.g * b;
-      cols[i * 3 + 2] = c.b * b;
+      const base = i * 4;
+      const ra = HIPPARCOS_STARS[base] * DEG2RAD;
+      const dec = HIPPARCOS_STARS[base + 1] * DEG2RAD;
+      const vmag = HIPPARCOS_STARS[base + 2];
+      const bv = HIPPARCOS_STARS[base + 3];
+
+      const cosD = Math.cos(dec);
+      pos[i * 3]     = R_SKY * cosD * Math.cos(ra);
+      pos[i * 3 + 1] = R_SKY * cosD * Math.sin(ra);
+      pos[i * 3 + 2] = R_SKY * Math.sin(dec);
+
+      const [r, g, b] = bvToRgb(bv);
+      cols[i * 3]     = r;
+      cols[i * 3 + 1] = g;
+      cols[i * 3 + 2] = b;
+
+      // Apparent magnitude -> point diameter (px) & opacity
+      const magClamped = Math.max(-1.5, Math.min(6.0, vmag));
+      const norm = (6.0 - magClamped) / 7.5; // 0 (faint mag 6.0) -> 1 (Sirius mag -1.5)
+      sizes[i] = 1.45 + 4.85 * Math.pow(norm, 1.55);
+      alphas[i] = 0.24 + 0.76 * Math.pow(norm, 1.05);
     }
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const mat = new THREE.PointsMaterial({
-      size: 0.24,
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aAlpha;
+        varying vec3 vColor;
+        varying float vAlpha;
+        uniform float uPixelRatio;
+        void main() {
+          vColor = color;
+          vAlpha = aAlpha;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio;
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vec2 d = gl_PointCoord - vec2(0.5);
+          float r2 = dot(d, d);
+          if (r2 > 0.25) discard;
+          float falloff = exp(-r2 * 16.0);
+          vec3 col = mix(vColor, vec3(1.0), exp(-r2 * 42.0) * 0.45);
+          gl_FragColor = vec4(col, falloff * vAlpha);
+        }
+      `,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
-      sizeAttenuation: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
     });
+
+    this.starfieldMat = mat;
     this.stars = new THREE.Points(geo, mat);
+    this.stars.frustumCulled = false;
     this.scene.add(this.stars);
   }
 
@@ -1585,7 +1627,21 @@ export class PlanetariumScene {
   updateFromSnapshot(snap, engine) {
     const scale = this.inclinationScale;
 
-    // 1. Earth obliquity, sidereal spin (GAST), and observer pin
+    // 1. Earth obliquity, sidereal spin (GAST), observer pin & SPICE-aligned Hipparcos starfield
+    if (this.stars && (this.lastStarfieldEt === null || Math.abs(snap.et - this.lastStarfieldEt) > 86400)) {
+      const R = pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE', snap.et, null, snap.eop);
+      if (R) {
+        // Compose eclUnitToThree ([ex, ey, ez] -> [ex, ez, -ey]) with R_(J2000 -> TRUE_ECLIPTIC_OF_DATE)
+        const m4 = new THREE.Matrix4().set(
+           R[0][0],  R[0][1],  R[0][2], 0,
+           R[2][0],  R[2][1],  R[2][2], 0,
+          -R[1][0], -R[1][1], -R[1][2], 0,
+          0, 0, 0, 1
+        );
+        this.stars.quaternion.setFromRotationMatrix(m4);
+        this.lastStarfieldEt = snap.et;
+      }
+    }
     this.earthTiltGroup.rotation.x = snap.obliquityDeg * DEG2RAD;
     // Rotate Earth around its polar axis (+Y) by +GAST so Greenwich meridian aligns with GAST RA
     this.earthSpinGroup.rotation.y = snap.gastDeg * DEG2RAD;

@@ -759,7 +759,7 @@ function applyFeatureTogglesToUI() {
   if (state.scene) state.scene.setNavagrahasVisible(state.showNavagrahas);
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = state.showNavagrahas;
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = state.showNavagrahas;
-  if ($('chk-navagrahas-almanac')) $('chk-navagrahas-almanac').checked = state.showNavagrahas;
+  if ($('chk-navagrahas-tab')) $('chk-navagrahas-tab').checked = state.showNavagrahas;
   if ($('ayanamsa-select')) $('ayanamsa-select').value = state.ayanamsa;
   if ($('chk-topocentric')) $('chk-topocentric').checked = state.topocentric;
 }
@@ -891,7 +891,7 @@ async function setNavagrahasVisibleUI(visible, persist = true) {
   state.showNavagrahas = show;
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = show;
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = show;
-  if ($('chk-navagrahas-almanac')) $('chk-navagrahas-almanac').checked = show;
+  if ($('chk-navagrahas-tab')) $('chk-navagrahas-tab').checked = show;
   if (state.scene) state.scene.setNavagrahasVisible(show);
   if (persist) saveFeaturePreferences();
   if (show) {
@@ -1231,7 +1231,7 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const m = btn.dataset.mode;
       setFocusMode(m, true);
-      if (m === 'nodes') switchTab('nodes');
+      if (m === 'nodes') switchTab('navagrahas');
       else if (['tithi', 'nakshatra', 'yoga', 'vasara'].includes(m)) switchTab('panchanga');
     });
   });
@@ -1293,7 +1293,7 @@ function bindEvents() {
   $('chk-nak-stars-panel')?.addEventListener('change', (e) => setNakAsterismsVisibleUI(e.target.checked));
   $('chk-navagrahas-pop')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-navagrahas-panel')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
-  $('chk-navagrahas-almanac')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
+  $('chk-navagrahas-tab')?.addEventListener('change', (e) => setNavagrahasVisibleUI(e.target.checked));
   $('chk-nodes-pop')?.addEventListener('change', (e) => setNodesVisibleUI(e.target.checked));
   $('chk-nodes-panel')?.addEventListener('change', (e) => setNodesVisibleUI(e.target.checked));
   $('chk-stars-pop')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));

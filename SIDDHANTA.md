@@ -322,12 +322,12 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 
 *(Sub-minute to ~1.5-minute differences in rounded published transition times reflect differences in minute truncation/rounding and minor geocentric vs. topocentric/nutation conventions across pañcāṅgam publishers; e.g., exact NASA geocentric conjunction on 2024-04-08 was `18:20:49 UTC` = `23:50:49 IST` and exact Full Moon on 2025-03-14 was `06:54:40 UTC` = `12:24:40 IST`.)*
 
-### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion & 3D Projection
+### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion, Background Starfield & 3D Projection
 
-- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `NAKSHATRA_ASTERISMS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` across 20 automated checks (`20/20 PASS`):
-  - **Catalog & asterism integrity:** All 27 *yogatārāḥ* entries and 27 classical *nakṣatram* star groups (97 unique Hipparcos stars) present with valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, valid spectral classes, and every multi-star asterism anchored on its exact *yogatārā* `HIP` ID.
+- **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `NAKSHATRA_ASTERISMS`, `HIPPARCOS_STARS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` across 24 automated checks (`24/24 PASS`):
+  - **Catalog & asterism integrity:** All 27 *yogatārāḥ* entries, 27 classical *nakṣatram* star groups (97 unique Hipparcos stars), and 5,041 naked-eye background stars ($V \le 6.0$ from `I/239/hip_main`) present with valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, and realistic `B−V` chromaticity.
   - ***citrapakṣaḥ* anchor:** Spica (`HIP 65474`) Lahiri sidereal longitude within `< 2'` of $180^\circ 00'$ at 1956-03-21 (ICRC baseline), J2000.0, and 2026.
   - **J2000 ecliptic benchmarks:** 6 landmark stars (Aldebaran, Regulus, Spica, Arcturus, Antares, Altair) matching reference J2000 mean ecliptic $(\lambda, \beta)$ to `< 0.25''`.
   - **Proper motion (+100 yr):** Arcturus, Altair, and Pollux matching Hipparcos `I/311/hip2` proper-motion shifts to `< 0.01''`.
   - **Precession vs. sidereal stability (2000 → 2050):** Spica tropical longitude advances by $+0.70^\circ$ while Lahiri sidereal longitude stays stationary to within proper motion (`< 0.01°`).
-  - **3D cylindrical rim projection:** All 27 drop-lines land on $R _ {\mathrm{nak,out}} = 7.82$ and preserve true geocentric unit direction rays to `< 10⁻¹²`.
+  - **3D cylindrical rim projection & starfield frame alignment:** All 27 drop-lines land on $R _ {\mathrm{nak,out}} = 7.82$ preserving geocentric rays to `< 10⁻¹²`, and the `pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE')`-rotated background sky aligns with *yogatārā* Spica to `< 1'`.
