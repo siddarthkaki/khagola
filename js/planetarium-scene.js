@@ -1248,6 +1248,10 @@ export class PlanetariumScene {
     if (this.navagrahaGroup) {
       this.navagrahaGroup.visible = this.showNavagrahas;
     }
+    const showCoreLabels = this.showLabels && this.showNavagrahas;
+    if (this.sunLabel) this.sunLabel.visible = showCoreLabels;
+    if (this.moonLabel) this.moonLabel.visible = showCoreLabels;
+    if (this.earthLabel) this.earthLabel.visible = showCoreLabels;
     if (this.showNavagrahas) {
       this.lastPlanetTrailEt = null;
     }
@@ -1273,6 +1277,28 @@ export class PlanetariumScene {
     sunGlow.scale.set(2.9, 2.9, 1);
     this.sunGroup.add(sunGlow);
 
+    this.sunLabel = createLabelSprite('sūryaḥ', {
+      color: '#ffd269',
+      bg: 'rgba(10, 15, 28, 0.80)',
+      border: 'rgba(255, 210, 105, 0.42)',
+      fontSize: 22,
+      scale: 0.96,
+    });
+    this.sunLabel.position.set(0, 1.08, 0);
+    this.sunLabel.visible = this.showLabels && this.showNavagrahas;
+    this.sunGroup.add(this.sunLabel);
+
+    this.earthLabel = createLabelSprite('bhūmiḥ', {
+      color: '#7cb8ff',
+      bg: 'rgba(10, 15, 28, 0.80)',
+      border: 'rgba(124, 184, 255, 0.42)',
+      fontSize: 22,
+      scale: 0.96,
+    });
+    this.earthLabel.position.set(0, R_EARTH + 0.42, 0);
+    this.earthLabel.visible = this.showLabels && this.showNavagrahas;
+    this.scene.add(this.earthLabel);
+
     // Earth -> Sun ray
     this.sunRay = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(R_SUN, 0, 0)]),
@@ -1292,6 +1318,17 @@ export class PlanetariumScene {
     });
     this.moonMesh = new THREE.Mesh(moonGeo, moonMat);
     this.moonGroup.add(this.moonMesh);
+
+    this.moonLabel = createLabelSprite('candraḥ', {
+      color: '#dbeaff',
+      bg: 'rgba(10, 15, 28, 0.80)',
+      border: 'rgba(219, 234, 255, 0.38)',
+      fontSize: 22,
+      scale: 0.96,
+    });
+    this.moonLabel.position.set(0, 0.56, 0);
+    this.moonLabel.visible = this.showLabels && this.showNavagrahas;
+    this.moonGroup.add(this.moonLabel);
 
     // Earth -> Moon ray
     this.moonRay = new THREE.Line(
@@ -1520,6 +1557,9 @@ export class PlanetariumScene {
 
     updateLabelSprite(this.rahuLabel, isDeva ? 'राहुः ☊' : 'rāhuḥ ☊', 'Ascending Node', sc);
     updateLabelSprite(this.ketuLabel, isDeva ? 'केतुः ☋' : 'ketuḥ ☋', 'Descending Node', sc);
+    if (this.sunLabel) updateLabelSprite(this.sunLabel, isDeva ? 'सूर्यः' : 'sūryaḥ', undefined, sc);
+    if (this.moonLabel) updateLabelSprite(this.moonLabel, isDeva ? 'चन्द्रः' : 'candraḥ', undefined, sc);
+    if (this.earthLabel) updateLabelSprite(this.earthLabel, isDeva ? 'भूमिः' : 'bhūmiḥ', undefined, sc);
     updateLabelSprite(this.yogaLabel, isDeva ? 'योगः (λ☉+λ☽)' : 'yogaḥ (λ☉+λ☽)', undefined, sc);
     updateLabelSprite(
       this.vernalLabel,
@@ -1559,6 +1599,9 @@ export class PlanetariumScene {
     [
       this.rahuLabel,
       this.ketuLabel,
+      this.sunLabel,
+      this.moonLabel,
+      this.earthLabel,
       this.yogaLabel,
       this.vernalLabel,
       this.siderealZeroLabel,
@@ -1575,6 +1618,9 @@ export class PlanetariumScene {
     this.showLabels = visible;
     this.rahuLabel.visible = visible && this.showNodes;
     this.ketuLabel.visible = visible && this.showNodes;
+    if (this.sunLabel) this.sunLabel.visible = visible && this.showNavagrahas;
+    if (this.moonLabel) this.moonLabel.visible = visible && this.showNavagrahas;
+    if (this.earthLabel) this.earthLabel.visible = visible && this.showNavagrahas;
     this.vernalLabel.visible = visible;
     this.siderealZeroLabel.visible = visible;
     if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras;
