@@ -216,6 +216,15 @@ code {
   white-space: nowrap;
 }
 
+body.helio-mode .mode-pills {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.helio-mode .mobile-mode-strip {
+  display: none !important;
+}
+
 .mode-pills {
   display: flex;
   align-items: center;

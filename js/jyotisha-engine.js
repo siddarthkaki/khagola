@@ -149,11 +149,11 @@ export const YOGAS = Object.freeze([
 // alongside Sun (sūryaḥ), Moon (candraḥ), rāhuḥ ☊, and ketuḥ ☋.
 // Classical combustion (astamayaḥ) orbs follow sūrya-siddhāntaḥ Ch. 9 (udayāstādhikāraḥ).
 export const CLASSICAL_PLANETS = Object.freeze([
-  { id: 'mercury', target: 'MERCURY', name: 'budhaḥ',      deva: 'बुधः',       en: 'Mercury', color: '#c8bfb0', hex: 0xc8bfb0, radius: 0.11, orbitR: 3.42, astaDirectDeg: 14, astaRetroDeg: 12, trailDays: 35 },
-  { id: 'venus',   target: 'VENUS',   name: 'śukraḥ',      deva: 'शुक्रः',      en: 'Venus',   color: '#fff0c8', hex: 0xfff0c8, radius: 0.16, orbitR: 3.92, astaDirectDeg: 10, astaRetroDeg: 8,  trailDays: 55 },
-  { id: 'mars',    target: 'MARS',    name: 'maṅgalaḥ',    deva: 'मङ्गलः',     en: 'Mars',    color: '#e86848', hex: 0xe86848, radius: 0.13, orbitR: 5.34, astaDirectDeg: 17, astaRetroDeg: 17, trailDays: 65 },
-  { id: 'jupiter', target: 'JUPITER', name: 'bṛhaspatiḥ',  deva: 'बृहस्पतिः',  en: 'Jupiter', color: '#e5b97b', hex: 0xe5b97b, radius: 0.21, orbitR: 5.60, astaDirectDeg: 11, astaRetroDeg: 11, trailDays: 100 },
-  { id: 'saturn',  target: 'SATURN',  name: 'śaniḥ',       deva: 'शनिः',       en: 'Saturn',  color: '#dfd19e', hex: 0xdfd19e, radius: 0.16, orbitR: 5.83, astaDirectDeg: 15, astaRetroDeg: 15, trailDays: 120 },
+  { id: 'mercury', target: 'MERCURY', name: 'budhaḥ',      deva: 'बुधः',       en: 'Mercury', color: '#c8bfb0', hex: 0xc8bfb0, radius: 0.11, orbitR: 3.42, helioOrbitR: 1.55, astaDirectDeg: 14, astaRetroDeg: 12, trailDays: 35 },
+  { id: 'venus',   target: 'VENUS',   name: 'śukraḥ',      deva: 'शुक्रः',      en: 'Venus',   color: '#fff0c8', hex: 0xfff0c8, radius: 0.16, orbitR: 3.92, helioOrbitR: 2.50, astaDirectDeg: 10, astaRetroDeg: 8,  trailDays: 55 },
+  { id: 'mars',    target: 'MARS',    name: 'maṅgalaḥ',    deva: 'मङ्गलः',     en: 'Mars',    color: '#e86848', hex: 0xe86848, radius: 0.13, orbitR: 5.34, helioOrbitR: 4.90, astaDirectDeg: 17, astaRetroDeg: 17, trailDays: 65 },
+  { id: 'jupiter', target: 'JUPITER', name: 'bṛhaspatiḥ',  deva: 'बृहस्पतिः',  en: 'Jupiter', color: '#e5b97b', hex: 0xe5b97b, radius: 0.21, orbitR: 5.60, helioOrbitR: 6.25, astaDirectDeg: 11, astaRetroDeg: 11, trailDays: 100 },
+  { id: 'saturn',  target: 'SATURN',  name: 'śaniḥ',       deva: 'शनिः',       en: 'Saturn',  color: '#dfd19e', hex: 0xdfd19e, radius: 0.16, orbitR: 5.83, helioOrbitR: 7.60, astaDirectDeg: 15, astaRetroDeg: 15, trailDays: 120 },
 ]);
 
 // 12 Lunar Months (cāndramāsāḥ) & 6 Classical Seasons (ṛtavaḥ) in Prathamā Vibhakti
@@ -740,13 +740,27 @@ export class JyotishaEngine {
       };
     }
 
-    // 6. Optional 5 classical visible planets (pañcatārāgrahāḥ -> full navagrahāḥ)
+    // 6. Optional 5 classical visible planets (pañcatārāgrahāḥ -> full navagrahāḥ) & Heliocentric frame
+    const frameMode = options.frameMode === 'heliocentric' ? 'heliocentric' : 'geocentric';
     let planets = null;
     let conjunctions = [];
-    if (options.includePlanets) {
-      const pRes = this.computePlanets(et, ayanamsaDeg, eop, sunGeo.lonDeg, moonGeo.lonDeg);
+    let heliocentric = null;
+    if (options.includePlanets || frameMode === 'heliocentric') {
+      const pRes = this.computePlanets(et, ayanamsaDeg, eop, sunGeo.lonDeg, moonGeo.lonDeg, frameMode === 'heliocentric');
       planets = pRes.planets;
       conjunctions = pRes.conjunctions;
+    }
+    if (frameMode === 'heliocentric') {
+      const earthH = this.spk.spkezr('EARTH', et, 'NONE', 'SUN');
+      const ef = j2000ToFrames(earthH.state.slice(0, 3), eop);
+      heliocentric = {
+        earth: {
+          unitEcl: [ef.ecl[0] / ef.distKm, ef.ecl[1] / ef.distKm, ef.ecl[2] / ef.distKm],
+          lonDeg: ef.lonDeg,
+          latDeg: ef.latDeg,
+          distAU: ef.distKm / AU_KM,
+        },
+      };
     }
 
     // 7. Lunar Month (cāndramāsaḥ), adhikamāsaḥ, ṛtuḥ, saṁvatsaraḥ & uttarāyaṇam/dakṣiṇāyanam
@@ -757,6 +771,8 @@ export class JyotishaEngine {
     return {
       et,
       dateUtc,
+      frameMode,
+      heliocentric,
       ayanamsaId,
       ayanamsaDeg,
       topocentric,
@@ -952,7 +968,7 @@ export class JyotishaEngine {
    * Compute apparent (LT+S) geocentric positions, retrograde motion (vakragatiḥ),
    * combustion (astamayaḥ), and close conjunctions (grahayutiḥ) for the 5 classical planets.
    */
-  computePlanets(et, ayanamsaDeg, eop, sunLonTropDeg, moonLonTropDeg) {
+  computePlanets(et, ayanamsaDeg, eop, sunLonTropDeg, moonLonTropDeg, includeHelio = false) {
     const [minEt, maxEt] = this.spk.getCoverage();
     const planetTargets = this.spk.getClassicalPlanetTargets();
     const nakWidth = 360 / 27;
@@ -1006,10 +1022,36 @@ export class JyotishaEngine {
         }
       }
 
+      // Optional Heliocentric SPICE position & osculating orbital normal (spkezr(target, et, 'NONE', 'SUN'))
+      let helioUnitEcl = null;
+      let helioNormalEcl = null;
+      let helioLonDeg = null;
+      let helioLatDeg = null;
+      let helioDistAU = null;
+      if (includeHelio) {
+        const hState = this.spk.spkezr(p.target, et, 'NONE', 'SUN');
+        const hf = j2000ToFrames(hState.state.slice(0, 3), eop);
+        const hv = j2000ToFrames(hState.state.slice(3, 6), eop);
+        helioUnitEcl = [hf.ecl[0] / hf.distKm, hf.ecl[1] / hf.distKm, hf.ecl[2] / hf.distKm];
+        const hx = hf.ecl[1] * hv.ecl[2] - hf.ecl[2] * hv.ecl[1];
+        const hy = hf.ecl[2] * hv.ecl[0] - hf.ecl[0] * hv.ecl[2];
+        const hz = hf.ecl[0] * hv.ecl[1] - hf.ecl[1] * hv.ecl[0];
+        const hNorm = Math.hypot(hx, hy, hz) || 1;
+        helioNormalEcl = [hx / hNorm, hy / hNorm, hz / hNorm];
+        helioLonDeg = hf.lonDeg;
+        helioLatDeg = hf.latDeg;
+        helioDistAU = hf.distKm / AU_KM;
+      }
+
       planets.push({
         ...p,
         ...f,
         unitEcl: uEcl,
+        helioUnitEcl,
+        helioNormalEcl,
+        helioLonDeg,
+        helioLatDeg,
+        helioDistAU,
         poleEcl,
         ringTiltDeg,
         lonSidDeg,

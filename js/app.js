@@ -24,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 
 const CONCEPT_TIPS = {
   overview: {
-    badge: 'Geocentric Ecliptic Frame',
+    badge: 'bhūkendrikam — Geocentric Frame',
     body: 'Earth sits at the origin of a geocentric ecliptic reference frame with the Sun and Moon plotted along exact NASA SPICE direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
   },
   tithi: {
@@ -46,6 +46,10 @@ const CONCEPT_TIPS = {
   nodes: {
     badge: 'rāhuḥ ☊ & ketuḥ ☋ (Orbital Nodes)',
     body: 'The Moon’s ~5.14°-tilted orbital plane pierces the Ecliptic along the purple dashed Line of Nodes. Eclipses happen only when amāvāsyā or pūrṇimā occurs near rāhuḥ or ketuḥ!',
+  },
+  heliocentric: {
+    badge: 'sūryakendrikam — Heliocentric Frame',
+    body: 'Sun sits at the center with Mercury, Venus, Earth + Moon, Mars, Jupiter, and Saturn on their tilted NASA SPICE orbits (not to scale). Dashed crimson lines link Earth to vakrī planets.',
   },
 };
 
@@ -86,6 +90,7 @@ const state = {
   direction: 1, // +1 forward, -1 reverse
   speedSecPerSec: 86400, // default 1 day/sec
   focusMode: 'overview',
+  frameMode: 'geocentric', // 'geocentric' | 'heliocentric'
   activeTab: 'panchanga',
   urlTabOverride: null,
   scriptMode: 'iast', // 'deva' | 'iast'
@@ -220,9 +225,10 @@ async function init() {
     restoreLocationPreferences();
 
     progressEl.style.width = '82%';
-    const initPlanetTargets = state.showNavagrahas ? state.spk.getClassicalPlanetTargets() : [];
+    const needPlanetsInit = state.showNavagrahas || state.frameMode === 'heliocentric';
+    const initPlanetTargets = needPlanetsInit ? state.spk.getClassicalPlanetTargets() : [];
     const initSpkTargets = initPlanetTargets.length ? [3, 10, 301, 399, ...initPlanetTargets] : [3, 10, 301, 399];
-    const initSpan = state.showNavagrahas ? 130 * SEC_PER_DAY : 60 * SEC_PER_DAY;
+    const initSpan = needPlanetsInit ? 130 * SEC_PER_DAY : 60 * SEC_PER_DAY;
     const winTasks = [state.spk.ensureWindow(state.et - initSpan, state.et + initSpan, initSpkTargets)];
     if (state.pck) {
       winTasks.push(state.pck.ensureWindow(state.et - 60 * SEC_PER_DAY, state.et + 60 * SEC_PER_DAY));
@@ -314,11 +320,12 @@ function updateSpiceBadge() {
 // ---------------------------------------------------------------------------
 
 async function ensureWindowAround(et) {
-  const baseSpan = state.showNavagrahas ? 130 * SEC_PER_DAY : 45 * SEC_PER_DAY;
+  const needPlanets = state.showNavagrahas || state.frameMode === 'heliocentric';
+  const baseSpan = needPlanets ? 130 * SEC_PER_DAY : 45 * SEC_PER_DAY;
   const span = Math.max(baseSpan, Math.abs(state.speedSecPerSec) * 8);
   const t0 = Math.max(state.minEt, et - span);
   const t1 = Math.min(state.maxEt, et + span);
-  const planetTargets = state.showNavagrahas ? state.spk.getClassicalPlanetTargets() : [];
+  const planetTargets = needPlanets ? state.spk.getClassicalPlanetTargets() : [];
   const spkTargets = planetTargets.length ? [3, 10, 301, 399, ...planetTargets] : [3, 10, 301, 399];
   const needSpk = !state.spk.fullBuffer && (
     !state.spk.isCached(t0, spkTargets) ||
@@ -375,10 +382,11 @@ function refreshFrame(includeBoundaries = true, updateDom = true) {
   const snap = state.engine.computeSnapshot(state.et, {
     ayanamsa: state.ayanamsa,
     masaSystem: state.masaSystem,
+    frameMode: state.frameMode,
     observer: state.observer,
     topocentric: state.topocentric,
     includeBoundaries,
-    includePlanets: state.showNavagrahas,
+    includePlanets: state.showNavagrahas || state.frameMode === 'heliocentric',
   });
   state.scene.updateFromSnapshot(snap, state.engine);
   if (updateDom) renderUI(snap, includeBoundaries);
@@ -704,6 +712,7 @@ function restoreLocationPreferences() {
         if (typeof f.stars === 'boolean') state.showStars = f.stars;
         if (typeof f.topocentric === 'boolean') state.topocentric = f.topocentric;
         if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
+        if (f.frameMode === 'heliocentric' || f.frameMode === 'geocentric') state.frameMode = f.frameMode;
       }
     }
     // Optional URL permalink & feature overrides (e.g. ?t=2024-04-08T18:18Z&loc=ujjain&mode=nodes&ay=lahiri)
@@ -790,6 +799,9 @@ function restoreLocationPreferences() {
     if (qAy && AYANAMSA_SYSTEMS[qAy]) state.ayanamsa = qAy;
     const qMasa = params.get('masa');
     if (qMasa === 'amanta' || qMasa === 'purnimanta') state.masaSystem = qMasa;
+    const qFrame = params.get('frame');
+    if (qFrame === 'helio' || qFrame === 'heliocentric') state.frameMode = 'heliocentric';
+    else if (qFrame === 'geo' || qFrame === 'geocentric') state.frameMode = 'geocentric';
   } catch {
     // Ignore storage errors
   }
@@ -817,6 +829,7 @@ function buildPermalinkUrl() {
   }
   p.set('ay', state.ayanamsa);
   if (state.masaSystem !== 'amanta') p.set('masa', state.masaSystem);
+  if (state.frameMode === 'heliocentric') p.set('frame', 'helio');
   if (state.scriptMode !== 'iast') p.set('script', state.scriptMode);
   if (state.topocentric) p.set('topocentric', '1');
   if (state.showLabels !== DEFAULT_FEATURES.labels) p.set('labels', state.showLabels ? '1' : '0');
@@ -887,6 +900,7 @@ function saveFeaturePreferences() {
       stars: state.showStars,
       topocentric: state.topocentric,
       ayanamsa: state.ayanamsa,
+      frameMode: state.frameMode,
     }));
   } catch {
     // Ignore storage errors
@@ -907,6 +921,42 @@ function applyFeatureTogglesToUI() {
   if ($('ayanamsa-select')) $('ayanamsa-select').value = state.ayanamsa;
   if ($('ayanamsa-select-almanac')) $('ayanamsa-select-almanac').value = state.ayanamsa;
   if ($('chk-topocentric')) $('chk-topocentric').checked = state.topocentric;
+  syncFrameModeUI();
+  if (state.scene) state.scene.setFrameMode(state.frameMode);
+}
+
+function syncFrameModeUI() {
+  document.body.classList.toggle('helio-mode', state.frameMode === 'heliocentric');
+  document.querySelectorAll('.frame-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.frame === state.frameMode);
+  });
+}
+
+async function setFrameModeUI(mode, persist = true) {
+  const next = mode === 'heliocentric' ? 'heliocentric' : 'geocentric';
+  state.frameMode = next;
+  syncFrameModeUI();
+  if (persist) saveFeaturePreferences();
+  if (state.scene) {
+    state.scene.setFrameMode(next);
+  }
+  updateConceptHudForFrame();
+  if (next === 'heliocentric') {
+    await ensureWindowAround(state.et);
+  }
+  refreshFrame(false, true);
+}
+
+function updateConceptHudForFrame() {
+  const tip = state.frameMode === 'heliocentric'
+    ? CONCEPT_TIPS.heliocentric
+    : (CONCEPT_TIPS[state.focusMode] || CONCEPT_TIPS.overview);
+  $('concept-hud-badge').textContent = tip.badge;
+  $('concept-hud-body').textContent = tip.body;
+  const legend = $('ring-legend');
+  if (legend) {
+    legend.classList.toggle('hidden', state.frameMode === 'heliocentric' || !(state.focusMode === 'nakshatra' || state.focusMode === 'overview'));
+  }
 }
 
 async function resetFeatureToggles() {
@@ -1052,7 +1102,7 @@ function applyScriptMode(mode, rerender = true) {
   } catch {
     // Ignore storage errors
   }
-  document.querySelectorAll('.script-btn').forEach((btn) => {
+  document.querySelectorAll('.script-btn:not(.frame-btn)').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.script === state.scriptMode);
   });
   document.querySelectorAll('[data-deva][data-iast]').forEach((el) => {
@@ -1310,13 +1360,7 @@ function setFocusMode(mode, animateCamera = true) {
     card.classList.toggle('active-focus', card.dataset.focusCard === mode);
   });
 
-  const tip = CONCEPT_TIPS[mode] || CONCEPT_TIPS.overview;
-  $('concept-hud-badge').textContent = tip.badge;
-  $('concept-hud-body').textContent = tip.body;
-  const legend = $('ring-legend');
-  if (legend) {
-    legend.classList.toggle('hidden', !(mode === 'nakshatra' || mode === 'overview'));
-  }
+  updateConceptHudForFrame();
 
   if (state.scene) {
     state.scene.setFocusMode(mode, animateCamera);
@@ -1369,8 +1413,13 @@ function switchTab(tabId) {
 
 function bindEvents() {
   // Script toggle (Devanagari vs IAST)
-  document.querySelectorAll('.script-btn').forEach((btn) => {
+  document.querySelectorAll('.script-btn:not(.frame-btn)').forEach((btn) => {
     btn.addEventListener('click', () => applyScriptMode(btn.dataset.script, true));
+  });
+
+  // Observer reference frame toggle (Geocentric bhūkendrikam vs Heliocentric sūryakendrikam)
+  document.querySelectorAll('.frame-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setFrameModeUI(btn.dataset.frame, true));
   });
 
   // Mode pills (desktop + mobile)

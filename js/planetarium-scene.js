@@ -29,6 +29,8 @@ import { HIPPARCOS_STARS, HIPPARCOS_STAR_COUNT, bvToRgb } from './hipparcos-star
 const R_EARTH = 0.54;
 const R_MOON  = 2.85;
 const R_SUN   = 5.00;
+const R_EARTH_HELIO = 3.65;
+const R_MOON_HELIO  = 0.78;
 const R_RASHI_IN  = 5.92;
 const R_RASHI_OUT = 6.62;
 const R_NAK_IN    = 6.96;
@@ -469,6 +471,7 @@ export class PlanetariumScene {
     this.labelScale = labelScale;
     this.inclinationScale = 2.5;
     this.focusMode = 'overview';
+    this.frameMode = 'geocentric'; // 'geocentric' | 'heliocentric'
     this.theme = 'dark';
     this.showLabels = true;
     this.showRashis = true;
@@ -501,6 +504,7 @@ export class PlanetariumScene {
     this._initNavagrahas();
     this._initNodes();
     this._initConceptOverlays();
+    this._initHeliocentric();
     this.setScriptMode(this.scriptMode);
 
     this._onResize = this.resize.bind(this);
@@ -552,6 +556,12 @@ export class PlanetariumScene {
     this.rimLight = new THREE.DirectionalLight(0x28406e, 0.45);
     this.rimLight.position.set(-10, 3, 0);
     this.scene.add(this.rimLight);
+
+    // Central point light used in Heliocentric (sūryakendrikam) mode so Sun illuminates all planets radially
+    this.helioSunLight = new THREE.PointLight(0xfff5dc, 3.2, 42, 0.22);
+    this.helioSunLight.position.set(0, 0, 0);
+    this.helioSunLight.visible = false;
+    this.scene.add(this.helioSunLight);
   }
 
   _initStarfield() {
@@ -726,7 +736,8 @@ export class PlanetariumScene {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    this.eclipticGroup.add(new THREE.Mesh(diskGeo, this.eclipticDiskMat));
+    this.eclipticDiskMesh = new THREE.Mesh(diskGeo, this.eclipticDiskMat);
+    this.eclipticGroup.add(this.eclipticDiskMesh);
 
     // Sun's apparent ecliptic orbit circle
     const sunOrbitPts = [];
@@ -747,10 +758,11 @@ export class PlanetariumScene {
       const a = (i / 128) * Math.PI * 2;
       moonRefPts.push(new THREE.Vector3(Math.cos(a) * R_MOON, 0, -Math.sin(a) * R_MOON));
     }
-    this.eclipticGroup.add(new THREE.Line(
+    this.moonRefLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(moonRefPts),
       new THREE.LineBasicMaterial({ color: 0x89a8d9, transparent: true, opacity: 0.22 })
-    ));
+    );
+    this.eclipticGroup.add(this.moonRefLine);
 
     // Vernal Equinox (0° Sayana) axis line + label
     const veLineGeo = new THREE.BufferGeometry().setFromPoints([
@@ -1079,30 +1091,36 @@ export class PlanetariumScene {
 
   setRashisVisible(visible) {
     this.showRashis = Boolean(visible);
-    if (this.rashiGroup) this.rashiGroup.visible = this.showRashis;
-    this.rashiLabels.forEach((l) => { l.visible = this.showLabels && this.showRashis; });
+    const active = this.showRashis && this.frameMode !== 'heliocentric';
+    if (this.rashiGroup) this.rashiGroup.visible = active;
+    this.rashiLabels.forEach((l) => { l.visible = this.showLabels && active; });
     if (this.rashiProjRay) {
-      this.rashiProjRay.visible = this.showRashis && (this.focusMode === 'nakshatra');
+      this.rashiProjRay.visible = active && (this.focusMode === 'nakshatra');
     }
   }
 
   setNakshatrasVisible(visible) {
     this.showNakshatras = Boolean(visible);
-    if (this.nakGroup) this.nakGroup.visible = this.showNakshatras;
-    if (this.yogataraGroup) this.yogataraGroup.visible = this.showNakshatras;
+    const active = this.showNakshatras && this.frameMode !== 'heliocentric';
+    if (this.nakGroup) this.nakGroup.visible = active;
+    if (this.yogataraGroup) this.yogataraGroup.visible = active;
     if (this.nakAsterismGroup) {
-      this.nakAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
+      this.nakAsterismGroup.visible = active && this.showNakAsterisms;
     }
-    this.nakLabels.forEach((l) => { l.visible = this.showLabels && this.showNakshatras; });
+    if (this.activeYogataraLabel) {
+      this.activeYogataraLabel.visible = this.showLabels && active;
+    }
+    this.nakLabels.forEach((l) => { l.visible = this.showLabels && active; });
     if (this.nakProjRay) {
-      this.nakProjRay.visible = this.showNakshatras && (this.focusMode === 'nakshatra' || this.focusMode === 'overview');
+      this.nakProjRay.visible = active && (this.focusMode === 'nakshatra' || this.focusMode === 'overview');
     }
   }
 
   setNakAsterismsVisible(visible) {
     this.showNakAsterisms = Boolean(visible);
+    const active = this.showNakshatras && this.showNakAsterisms && this.frameMode !== 'heliocentric';
     if (this.nakAsterismGroup) {
-      this.nakAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
+      this.nakAsterismGroup.visible = active;
     }
   }
 
@@ -1230,6 +1248,7 @@ export class PlanetariumScene {
 
       this.planetItems.set(p.id, {
         def: p,
+        guideRing,
         bodyGroup,
         sphere,
         ringMesh,
@@ -1245,15 +1264,146 @@ export class PlanetariumScene {
 
   setNavagrahasVisible(visible) {
     this.showNavagrahas = Boolean(visible);
+    const isHelio = this.frameMode === 'heliocentric';
     if (this.navagrahaGroup) {
-      this.navagrahaGroup.visible = this.showNavagrahas;
+      this.navagrahaGroup.visible = isHelio || this.showNavagrahas;
     }
-    const showCoreLabels = this.showLabels && this.showNavagrahas;
+    const showCoreLabels = this.showLabels && (isHelio || this.showNavagrahas);
     if (this.sunLabel) this.sunLabel.visible = showCoreLabels;
     if (this.moonLabel) this.moonLabel.visible = showCoreLabels;
     if (this.earthLabel) this.earthLabel.visible = showCoreLabels;
     if (this.showNavagrahas) {
       this.lastPlanetTrailEt = null;
+    }
+  }
+
+  _initHeliocentric() {
+    this.helioGroup = new THREE.Group();
+    this.helioGroup.visible = false;
+    this.scene.add(this.helioGroup);
+
+    const makeOrbitRing = (r, colorHex, opacity, yOffset = 0) => {
+      const pts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, yOffset, -Math.sin(a) * r));
+      }
+      return new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+      );
+    };
+
+    // Earth's heliocentric orbital ring (highlighted azure, lies in ecliptic plane)
+    this.helioGroup.add(makeOrbitRing(R_EARTH_HELIO, 0x4da6ff, 0.52, 0.008));
+
+    // Classical planets' tilted heliocentric orbital rings (oriented live from SPICE r x v normal)
+    this.helioOrbitRings = new Map();
+    CLASSICAL_PLANETS.forEach((p) => {
+      const ring = makeOrbitRing(p.helioOrbitR, p.hex, 0.34, 0);
+      this.helioGroup.add(ring);
+      this.helioOrbitRings.set(p.id, ring);
+    });
+
+    // Compact lunar orbit ring centered on Earth in heliocentric mode
+    const mPts = [];
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      mPts.push(new THREE.Vector3(Math.cos(a) * R_MOON_HELIO, 0, -Math.sin(a) * R_MOON_HELIO));
+    }
+    this.helioMoonOrbitRing = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(mPts),
+      new THREE.LineBasicMaterial({ color: 0x72c2ff, transparent: true, opacity: 0.72 })
+    );
+    this.helioGroup.add(this.helioMoonOrbitRing);
+
+    // Earth -> Sun -> Zodiac sightline (shows apparent solar longitude from Earth)
+    this.helioEarthSunRay = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xf7be52, dashSize: 0.16, gapSize: 0.12, transparent: true, opacity: 0.45 })
+    );
+    this.helioGroup.add(this.helioEarthSunRay);
+
+    // Earth -> Retrograde Planet sightlines (crimson dashed rays to zodiac ring explaining vakragatiḥ)
+    this.helioRetroLines = new Map();
+    CLASSICAL_PLANETS.forEach((p) => {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineDashedMaterial({ color: 0xff6b7a, dashSize: 0.15, gapSize: 0.10, transparent: true, opacity: 0.78 })
+      );
+      line.visible = false;
+      this.helioGroup.add(line);
+      this.helioRetroLines.set(p.id, line);
+    });
+  }
+
+  setFrameMode(mode) {
+    const isHelio = mode === 'heliocentric';
+    this.frameMode = isHelio ? 'heliocentric' : 'geocentric';
+
+    if (this.helioGroup) this.helioGroup.visible = isHelio;
+    if (this.sunLight) this.sunLight.visible = !isHelio;
+    if (this.helioSunLight) this.helioSunLight.visible = isHelio;
+
+    // Toggle geocentric-only elements cleanly
+    this.sunRay.visible = !isHelio;
+    this.moonRay.visible = !isHelio;
+    this.moonDropLine.visible = !isHelio;
+    this.moonProjDot.visible = !isHelio;
+    this.lunarOrbitLine.visible = !isHelio;
+    if (this.sunOrbitLine) this.sunOrbitLine.visible = !isHelio;
+    if (this.moonRefLine) this.moonRefLine.visible = !isHelio;
+    if (this.eclipticDiskMesh) {
+      const diskScale = isHelio ? (R_NAK_OUT / (R_SUN + 0.35)) : 1.0;
+      this.eclipticDiskMesh.scale.set(diskScale, 1, diskScale);
+    }
+    this.nodesGroup.visible = !isHelio && this.showNodes;
+    if (this.ayanamsaArcMesh) this.ayanamsaArcMesh.visible = !isHelio;
+
+    if (isHelio) {
+      this.tithiWedgeGroup.visible = false;
+      this.tithiTicksLines.visible = false;
+      this.yogaGroup.visible = false;
+      this.nakProjRay.visible = false;
+      this.rashiProjRay.visible = false;
+      this.lunarPlaneDisk.visible = false;
+      this.navagrahaGroup.visible = true;
+      // Hide geocentric rāśayaḥ & nakṣatrāṇi rings (and rim asterisms) to avoid finite-ring parallax
+      if (this.rashiGroup) this.rashiGroup.visible = false;
+      if (this.nakGroup) this.nakGroup.visible = false;
+      if (this.yogataraGroup) this.yogataraGroup.visible = false;
+      if (this.nakAsterismGroup) this.nakAsterismGroup.visible = false;
+      if (this.activeYogataraLabel) this.activeYogataraLabel.visible = false;
+      this.rashiLabels.forEach((l) => { l.visible = false; });
+      this.nakLabels.forEach((l) => { l.visible = false; });
+      if (this.planetItems) {
+        this.planetItems.forEach((item) => {
+          if (item.guideRing) item.guideRing.visible = false;
+          if (item.trailLine) item.trailLine.visible = false;
+        });
+      }
+      if (this.sunLabel) this.sunLabel.visible = this.showLabels;
+      if (this.moonLabel) this.moonLabel.visible = this.showLabels;
+      if (this.earthLabel) this.earthLabel.visible = this.showLabels;
+    } else {
+      this.earthTiltGroup.position.set(0, 0, 0);
+      this.earthTiltGroup.scale.setScalar(1);
+      this.sunGroup.scale.setScalar(1);
+      this.moonGroup.scale.setScalar(1);
+      if (this.earthLabel) this.earthLabel.position.set(0, R_EARTH + 0.42, 0);
+      this.navagrahaGroup.visible = this.showNavagrahas;
+      if (this.planetItems) {
+        this.planetItems.forEach((item) => {
+          if (item.guideRing) item.guideRing.visible = true;
+          if (item.trailLine) item.trailLine.visible = true;
+        });
+      }
+      this.lastPlanetTrailEt = null;
+      this.setRashisVisible(this.showRashis);
+      this.setNakshatrasVisible(this.showNakshatras);
+      this.setNakAsterismsVisible(this.showNakAsterisms);
+      this.setFocusMode(this.focusMode, false);
+      this.setLabelsVisible(this.showLabels);
     }
   }
 
@@ -1616,33 +1766,35 @@ export class PlanetariumScene {
 
   setLabelsVisible(visible) {
     this.showLabels = visible;
-    this.rahuLabel.visible = visible && this.showNodes;
-    this.ketuLabel.visible = visible && this.showNodes;
-    if (this.sunLabel) this.sunLabel.visible = visible && this.showNavagrahas;
-    if (this.moonLabel) this.moonLabel.visible = visible && this.showNavagrahas;
-    if (this.earthLabel) this.earthLabel.visible = visible && this.showNavagrahas;
+    const isHelio = this.frameMode === 'heliocentric';
+    this.rahuLabel.visible = visible && this.showNodes && !isHelio;
+    this.ketuLabel.visible = visible && this.showNodes && !isHelio;
+    if (this.sunLabel) this.sunLabel.visible = visible && (isHelio || this.showNavagrahas);
+    if (this.moonLabel) this.moonLabel.visible = visible && (isHelio || this.showNavagrahas);
+    if (this.earthLabel) this.earthLabel.visible = visible && (isHelio || this.showNavagrahas);
     this.vernalLabel.visible = visible;
     this.siderealZeroLabel.visible = visible;
-    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras;
+    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras && !isHelio;
     if (this.planetItems) {
       this.planetItems.forEach((item) => { item.label.visible = visible; });
     }
-    this.rashiLabels.forEach((l) => { l.visible = visible && this.showRashis; });
-    this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras; });
+    this.rashiLabels.forEach((l) => { l.visible = visible && this.showRashis && !isHelio; });
+    this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras && !isHelio; });
   }
 
   setFocusMode(mode, animateCamera = true) {
     this.focusMode = mode;
+    const isHelio = this.frameMode === 'heliocentric';
 
-    // Visibility tuning per concept mode
-    this.tithiWedgeGroup.visible = (mode === 'tithi' || mode === 'overview');
+    // Visibility tuning per concept mode (geocentric overlays stay hidden in heliocentric frame)
+    this.tithiWedgeGroup.visible = !isHelio && (mode === 'tithi' || mode === 'overview');
     this.tithiWedgeMesh.material.opacity = mode === 'tithi' ? 0.30 : 0.13;
-    this.tithiTicksLines.visible = (mode === 'tithi');
+    this.tithiTicksLines.visible = !isHelio && (mode === 'tithi');
 
-    this.yogaGroup.visible = (mode === 'yoga');
-    this.nakProjRay.visible = this.showNakshatras && (mode === 'nakshatra' || mode === 'overview');
-    this.rashiProjRay.visible = this.showRashis && (mode === 'nakshatra');
-    this.lunarPlaneDisk.visible = this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
+    this.yogaGroup.visible = !isHelio && (mode === 'yoga');
+    this.nakProjRay.visible = !isHelio && this.showNakshatras && (mode === 'nakshatra' || mode === 'overview');
+    this.rashiProjRay.visible = !isHelio && this.showRashis && (mode === 'nakshatra');
+    this.lunarPlaneDisk.visible = !isHelio && this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
     this.lunarPlaneMat.opacity = mode === 'nodes' ? 0.24 : 0.10;
     this.eclipticDiskMat.opacity = mode === 'nodes' ? 0.15 : 0.08;
 
@@ -1704,22 +1856,59 @@ export class PlanetariumScene {
     const up = pinPos.clone().normalize();
     this.observerPinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
 
-    // 2. Sun position + Sunlight direction
+    const isHelio = this.frameMode === 'heliocentric' && Boolean(snap.heliocentric);
+    let earthHelioPos = null;
     const sunPos = eclUnitToThree(snap.sun.unitEcl, R_SUN, 1.0);
-    this.sunGroup.position.copy(sunPos);
-    this.sunLight.position.copy(sunPos).multiplyScalar(3);
-    this.rimLight.position.copy(sunPos).multiplyScalar(-2).add(new THREE.Vector3(0, 4, 0));
-    this.sunRay.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), sunPos]);
-
-    // 3. Moon position + drop line to ecliptic plane
     const moonPos = eclUnitToThree(snap.moon.unitEcl, R_MOON, scale);
-    this.moonGroup.position.copy(moonPos);
-    this.moonRay.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), moonPos]);
-
     const moonProj = new THREE.Vector3(moonPos.x, 0, moonPos.z);
-    this.moonProjDot.position.copy(moonProj);
-    this.moonDropLine.geometry.setFromPoints([moonPos, moonProj]);
-    this.moonDropLine.computeLineDistances();
+
+    if (isHelio) {
+      // Heliocentric (sūryakendrikam): Sun at origin (0,0,0), Earth orbits at R_EARTH_HELIO with Moon orbiting Earth
+      this.sunGroup.position.set(0, 0, 0);
+      this.sunGroup.scale.setScalar(0.78);
+      earthHelioPos = eclUnitToThree(snap.heliocentric.earth.unitEcl, R_EARTH_HELIO, 1.0);
+      this.earthTiltGroup.position.copy(earthHelioPos);
+      this.earthTiltGroup.scale.setScalar(0.62);
+      if (this.earthLabel) {
+        this.earthLabel.position.set(earthHelioPos.x, earthHelioPos.y + 0.56, earthHelioPos.z);
+      }
+
+      const moonRel = eclUnitToThree(snap.moon.unitEcl, R_MOON_HELIO, Math.min(scale, 2.0));
+      this.moonGroup.position.copy(earthHelioPos).add(moonRel);
+      this.moonGroup.scale.setScalar(0.68);
+
+      // Orient compact lunar orbit ring around Earth to match instantaneous SPICE lunar plane
+      const inclRadH = Math.min(Math.PI * 0.42, snap.nodes.inclinationDeg * DEG2RAD * Math.min(scale, 2.0));
+      const rahuRadH = snap.nodes.rahuTrueTropDeg * DEG2RAD;
+      const nH = new THREE.Vector3(
+        Math.sin(inclRadH) * Math.sin(rahuRadH),
+        Math.cos(inclRadH),
+        Math.sin(inclRadH) * Math.cos(rahuRadH)
+      ).normalize();
+      this.helioMoonOrbitRing.position.copy(earthHelioPos);
+      this.helioMoonOrbitRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nH);
+
+      // Earth -> Sun -> Ecliptic reference sightline (flat in ecliptic plane)
+      const sunDirFromEarth = new THREE.Vector3(-earthHelioPos.x, 0, -earthHelioPos.z).normalize();
+      const earthEclPt = new THREE.Vector3(earthHelioPos.x, 0.014, earthHelioPos.z);
+      const sunZodiacPt = new THREE.Vector3(sunDirFromEarth.x * R_NAK_OUT, 0.014, sunDirFromEarth.z * R_NAK_OUT);
+      this.helioEarthSunRay.geometry.setFromPoints([earthEclPt, sunZodiacPt]);
+      this.helioEarthSunRay.computeLineDistances();
+    } else {
+      // 2. Sun position + Sunlight direction (Geocentric)
+      this.sunGroup.position.copy(sunPos);
+      this.sunLight.position.copy(sunPos).multiplyScalar(3);
+      this.rimLight.position.copy(sunPos).multiplyScalar(-2).add(new THREE.Vector3(0, 4, 0));
+      this.sunRay.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), sunPos]);
+
+      // 3. Moon position + drop line to ecliptic plane
+      this.moonGroup.position.copy(moonPos);
+      this.moonRay.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), moonPos]);
+
+      this.moonProjDot.position.copy(moonProj);
+      this.moonDropLine.geometry.setFromPoints([moonPos, moonProj]);
+      this.moonDropLine.computeLineDistances();
+    }
 
     // 4. Lunar Orbital Plane orientation (normal = hHat, with exaggerated inclination if scale != 1)
     const inclRad = Math.min(Math.PI * 0.42, snap.nodes.inclinationDeg * DEG2RAD * scale);
@@ -1819,7 +2008,7 @@ export class PlanetariumScene {
           this.activeYogataraIdx = activeMoonNak;
         }
         this.activeYogataraLabel.position.copy(activeItem.pos).add(new THREE.Vector3(0, 0.34, 0));
-        this.activeYogataraLabel.visible = this.showLabels;
+        this.activeYogataraLabel.visible = this.showLabels && this.showNakshatras && !isHelio;
       }
     }
 
@@ -1883,17 +2072,20 @@ export class PlanetariumScene {
       });
     }
 
-    // 6d. Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ)
-    if (this.showNavagrahas && this.planetItems && snap.planets && snap.planets.length) {
+    // 6d. Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ) & Heliocentric Orbits
+    if ((isHelio || this.showNavagrahas) && this.planetItems && snap.planets && snap.planets.length) {
       const isDeva = this.scriptMode === 'deva';
-      const needTrail = this.lastPlanetTrailEt === null || Math.abs(snap.et - this.lastPlanetTrailEt) > 86400 * 2;
+      const needTrail = !isHelio && (this.lastPlanetTrailEt === null || Math.abs(snap.et - this.lastPlanetTrailEt) > 86400 * 2);
       const retroColor = new THREE.Color(0xff6b7a);
 
       snap.planets.forEach((p) => {
         const item = this.planetItems.get(p.id);
         if (!item) return;
 
-        const pos = eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
+        const useHelioVec = isHelio && p.helioUnitEcl;
+        const pos = useHelioVec
+          ? eclUnitToThree(p.helioUnitEcl, p.helioOrbitR, 1.0)
+          : eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
         item.bodyGroup.position.copy(pos);
         if (item.ringMesh && p.poleEcl) {
           const poleScene = new THREE.Vector3(p.poleEcl[0], p.poleEcl[2], -p.poleEcl[1]).normalize();
@@ -1902,6 +2094,25 @@ export class PlanetariumScene {
         const foot = new THREE.Vector3(pos.x, 0.014, pos.z);
         item.dropLine.geometry.setFromPoints([pos, foot]);
         item.footDot.position.copy(foot);
+
+        // Tilt each planet's heliocentric orbit ring to its true SPICE osculating orbital plane (r x v)
+        const hRing = this.helioOrbitRings && this.helioOrbitRings.get(p.id);
+        if (hRing && isHelio && p.helioNormalEcl) {
+          const hThree = new THREE.Vector3(p.helioNormalEcl[0], p.helioNormalEcl[2], -p.helioNormalEcl[1]).normalize();
+          hRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hThree);
+        }
+
+        // In Heliocentric mode, connect Earth's center to each retrograde (vakrī) planet's center
+        const retroLine = this.helioRetroLines && this.helioRetroLines.get(p.id);
+        if (retroLine) {
+          if (isHelio && earthHelioPos && p.isRetrograde) {
+            retroLine.geometry.setFromPoints([earthHelioPos, pos]);
+            retroLine.computeLineDistances();
+            retroLine.visible = true;
+          } else {
+            retroLine.visible = false;
+          }
+        }
 
         // Dim glow slightly when combust (astaḥ) near the Sun; brighten slightly when retrograde
         item.glow.material.opacity = p.isCombust ? 0.32 : (p.isRetrograde ? 0.85 : 0.62);
@@ -1971,8 +2182,8 @@ export class PlanetariumScene {
     this.yogaMarker.position.copy(yogaOuter);
     this.yogaLabel.position.copy(yogaOuter).add(new THREE.Vector3(0, 0.55, 0));
 
-    // 10. Eclipse alignment indicator
-    if (snap.nodes.eclipseStatus && snap.nodes.eclipseStatus.central) {
+    // 10. Eclipse alignment indicator (geocentric mode only)
+    if (!isHelio && snap.nodes.eclipseStatus && snap.nodes.eclipseStatus.central) {
       this.eclipseBeam.visible = true;
       if (snap.nodes.eclipseStatus.type === 'solar') {
         this.eclipseBeam.geometry.setFromPoints([sunPos, new THREE.Vector3(0, 0, 0)]);
@@ -2022,7 +2233,7 @@ export class PlanetariumScene {
   }
 
   _updateAyanamsaArc(ayanamsaDeg) {
-    if (ayanamsaDeg < 0.05) {
+    if (ayanamsaDeg < 0.05 || this.frameMode === 'heliocentric') {
       this.ayanamsaArcMesh.visible = false;
       return;
     }

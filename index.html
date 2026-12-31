@@ -86,6 +86,10 @@
       <button id="btn-location-pill" class="loc-pill" title="Observer location (click to change or auto-detect)" aria-label="Change observer location">
         <span class="loc-pin">📍</span><span id="topbar-loc-label">Ujjain</span>
       </button>
+      <div class="script-toggle" role="group" aria-label="Reference frame">
+        <button type="button" class="script-btn frame-btn active" data-frame="geocentric" title="bhūkendrikam — Geocentric Ecliptic Frame (Earth at center)">Geo</button>
+        <button type="button" class="script-btn frame-btn" data-frame="heliocentric" title="sūryakendrikam — Heliocentric Ecliptic Frame (Sun at center)">Helio</button>
+      </div>
       <button id="btn-cam-top" class="icon-btn" title="Top-down Ecliptic View" aria-label="Top-down Ecliptic View">Top</button>
       <button id="btn-cam-3d" class="icon-btn" title="Oblique 3D View" aria-label="Oblique 3D View">3D</button>
       <button id="btn-cam-edge" class="icon-btn" title="Edge-on Orbital Nodes View" aria-label="Edge-on Nodes View">Edge</button>
@@ -181,7 +185,7 @@
       <!-- Live Concept Explanation HUD -->
       <div id="concept-hud" class="concept-hud">
         <div class="concept-hud-head">
-          <span id="concept-hud-badge" class="concept-hud-badge">Geocentric Ecliptic Frame</span>
+          <span id="concept-hud-badge" class="concept-hud-badge">bhūkendrikam — Geocentric Frame</span>
           <button id="btn-hud-collapse" class="hud-close" title="Minimize tip" aria-label="Toggle tip">−</button>
         </div>
         <div id="concept-hud-body" class="concept-hud-body">
@@ -619,6 +623,13 @@
             </div>
             <div class="muted-small">Defaults — IAST 100%, देव 125% (saved separately per script).</div>
             <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+              <span class="muted-small">Reference frame</span>
+              <div class="masa-toggle" role="group" aria-label="Reference frame">
+                <button type="button" class="masa-btn frame-btn active" data-frame="geocentric" data-deva="भूकेन्द्रिकम्" data-iast="bhūkendrikam">bhūkendrikam</button>
+                <button type="button" class="masa-btn frame-btn" data-frame="heliocentric" data-deva="सूर्यकेन्द्रिकम्" data-iast="sūryakendrikam">sūryakendrikam</button>
+              </div>
+            </div>
+            <div class="control-row" style="margin-top:6px;">
               <span class="muted-small" data-deva="राशयः (12 Signs)" data-iast="rāśayaḥ (12 signs)">rāśayaḥ (12 signs)</span>
               <label class="toggle-check">
                 <input id="chk-rashis-panel" type="checkbox" checked />
