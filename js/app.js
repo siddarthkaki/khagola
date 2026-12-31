@@ -51,6 +51,10 @@ const CONCEPT_TIPS = {
     badge: 'sūryakendrikam — Heliocentric Frame',
     body: 'Sun sits at the center with Mercury, Venus, Earth + Moon, Mars, Jupiter, and Saturn on their tilted NASA SPICE orbits (not to scale). Dashed crimson lines link Earth to vakrī planets.',
   },
+  horizon: {
+    badge: 'kṣitijamaṇḍalam — Local Sky Dome',
+    body: 'Observer-centered horizon sky dome powered by NASA SPICE Earth orientation (ITRF93) and ESA Hipparcos stars. Gold arc marks the moving ecliptic (krāntivṛttam); teal marker on the eastern horizon marks the rising sidereal lagnam.',
+  },
 };
 
 const STORAGE_LOC_KEY = 'jyotisha.observer.v1';
@@ -68,11 +72,19 @@ const DEFAULT_FEATURES = {
   nodes: true,
   navagrahas: false,
   stars: true,
+  celEq: true,
+  skyGlow: true,
 };
 
 const DEFAULT_LABEL_SCALES = {
   iast: 1.0,
   deva: 1.25,
+};
+
+const DEFAULT_FRAME_SPEEDS = {
+  geocentric: 86400,   // 1 day / s
+  heliocentric: 86400, // 1 day / s
+  horizon: 3600,       // 1 hr / s (diurnal sky rotation)
 };
 
 const state = {
@@ -88,7 +100,8 @@ const state = {
   maxEt: 1577966400,
   playing: false,
   direction: 1, // +1 forward, -1 reverse
-  speedSecPerSec: 86400, // default 1 day/sec
+  speedSecPerSec: 86400, // synced per reference frame
+  frameSpeeds: { ...DEFAULT_FRAME_SPEEDS },
   focusMode: 'overview',
   frameMode: 'geocentric', // 'geocentric' | 'heliocentric'
   activeTab: 'panchanga',
@@ -105,6 +118,8 @@ const state = {
   showNakStars: DEFAULT_FEATURES.nakStars,
   showNodes: DEFAULT_FEATURES.nodes,
   showStars: DEFAULT_FEATURES.stars,
+  showCelEq: DEFAULT_FEATURES.celEq,
+  showSkyGlow: DEFAULT_FEATURES.skyGlow,
   observer: { ...OBSERVER_PRESETS[0] },
   geoAutoPoll: false,
   geoWatchId: null,
@@ -225,7 +240,7 @@ async function init() {
     restoreLocationPreferences();
 
     progressEl.style.width = '82%';
-    const needPlanetsInit = state.showNavagrahas || state.frameMode === 'heliocentric';
+    const needPlanetsInit = state.showNavagrahas || state.frameMode === 'heliocentric' || state.frameMode === 'horizon';
     const initPlanetTargets = needPlanetsInit ? state.spk.getClassicalPlanetTargets() : [];
     const initSpkTargets = initPlanetTargets.length ? [3, 10, 301, 399, ...initPlanetTargets] : [3, 10, 301, 399];
     const initSpan = needPlanetsInit ? 130 * SEC_PER_DAY : 60 * SEC_PER_DAY;
@@ -320,7 +335,7 @@ function updateSpiceBadge() {
 // ---------------------------------------------------------------------------
 
 async function ensureWindowAround(et) {
-  const needPlanets = state.showNavagrahas || state.frameMode === 'heliocentric';
+  const needPlanets = state.showNavagrahas || state.frameMode === 'heliocentric' || state.frameMode === 'horizon';
   const baseSpan = needPlanets ? 130 * SEC_PER_DAY : 45 * SEC_PER_DAY;
   const span = Math.max(baseSpan, Math.abs(state.speedSecPerSec) * 8);
   const t0 = Math.max(state.minEt, et - span);
@@ -386,7 +401,7 @@ function refreshFrame(includeBoundaries = true, updateDom = true) {
     observer: state.observer,
     topocentric: state.topocentric,
     includeBoundaries,
-    includePlanets: state.showNavagrahas || state.frameMode === 'heliocentric',
+    includePlanets: state.showNavagrahas || state.frameMode === 'heliocentric' || state.frameMode === 'horizon',
   });
   state.scene.updateFromSnapshot(snap, state.engine);
   if (updateDom) renderUI(snap, includeBoundaries);
@@ -513,6 +528,33 @@ function renderUI(snap, hasBoundaries) {
   $('val-sun-lon').textContent = `${formatDMS(sun.rashiDeg)} • ${isDeva ? sun.nakshatra.deva : sun.nakshatra.name}`;
   $('val-moon-rashi').textContent = isDeva ? moon.rashi.deva : moon.rashi.name;
   $('val-moon-lon').textContent = `${formatDMS(moon.rashiDeg)} • λ=${moon.lonSidDeg.toFixed(2)}°`;
+
+  // Local Horizon (kṣitijamaṇḍalam), rising lagnam & Sun/Moon Alt-Az
+  const hor = snap.horizon;
+  if (hor && $('val-lagnam-name')) {
+    const lag = hor.lagnam;
+    const lagRashi = isDeva ? lag.rashi.deva : lag.rashi.name;
+    const lagNak = isDeva ? lag.nakshatra.deva : lag.nakshatra.name;
+    $('val-lagnam-name').textContent = `${lagRashi} ${formatDMS(lag.rashiDeg)}`;
+    $('val-lagnam-az').textContent = `Az ${lag.azDeg.toFixed(1)}° E`;
+    $('val-lagnam-sub').textContent = `${isDeva ? 'लग्नम्' : 'lagnam'} • ${lagNak} ${isDeva ? 'पा' : 'P'}${lag.pada} • ${shortName}`;
+    const fmtAltAz = (b) => {
+      const sign = b.altDeg >= 0 ? '+' : '−';
+      return `Alt ${sign}${Math.abs(b.altDeg).toFixed(1)}° • Az ${b.azDeg.toFixed(1)}° (${b.compass})`;
+    };
+    $('val-hor-sun').textContent = fmtAltAz(hor.sun);
+    $('val-hor-moon').textContent = fmtAltAz(hor.moon);
+    if ($('val-hor-sky-phase')) {
+      const a = hor.sun.altDeg;
+      let phaseTxt;
+      if (a >= 0) phaseTxt = isDeva ? 'दिवसः (Daylight)' : 'divasaḥ (Daylight)';
+      else if (a >= -6) phaseTxt = isDeva ? 'सन्ध्या (Civil Twilight)' : 'sandhyā (Civil Twilight)';
+      else if (a >= -12) phaseTxt = isDeva ? 'सन्ध्या (Nautical Twilight)' : 'sandhyā (Nautical Twilight)';
+      else if (a >= -18) phaseTxt = isDeva ? 'सन्ध्या (Astronomical Twilight)' : 'sandhyā (Astronomical Twilight)';
+      else phaseTxt = isDeva ? 'रात्रिः (Night)' : 'rātriḥ (Night)';
+      $('val-hor-sky-phase').textContent = phaseTxt;
+    }
+  }
 
   // Lunar Month (cāndramāsaḥ), adhikamāsaḥ, ṛtuḥ, saṁvatsaraḥ & Tropical vs. Sidereal ayanam
   const cal = snap.calendar;
@@ -710,9 +752,11 @@ function restoreLocationPreferences() {
         if (typeof f.nodes === 'boolean') state.showNodes = f.nodes;
         if (typeof f.navagrahas === 'boolean') state.showNavagrahas = f.navagrahas;
         if (typeof f.stars === 'boolean') state.showStars = f.stars;
+        if (typeof f.celEq === 'boolean') state.showCelEq = f.celEq;
+        if (typeof f.skyGlow === 'boolean') state.showSkyGlow = f.skyGlow;
         if (typeof f.topocentric === 'boolean') state.topocentric = f.topocentric;
         if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
-        if (f.frameMode === 'heliocentric' || f.frameMode === 'geocentric') state.frameMode = f.frameMode;
+        if (['geocentric', 'heliocentric', 'horizon'].includes(f.frameMode)) state.frameMode = f.frameMode;
       }
     }
     // Optional URL permalink & feature overrides (e.g. ?t=2024-04-08T18:18Z&loc=ujjain&mode=nodes&ay=lahiri)
@@ -801,6 +845,7 @@ function restoreLocationPreferences() {
     if (qMasa === 'amanta' || qMasa === 'purnimanta') state.masaSystem = qMasa;
     const qFrame = params.get('frame');
     if (qFrame === 'helio' || qFrame === 'heliocentric') state.frameMode = 'heliocentric';
+    else if (qFrame === 'sky' || qFrame === 'horizon') state.frameMode = 'horizon';
     else if (qFrame === 'geo' || qFrame === 'geocentric') state.frameMode = 'geocentric';
   } catch {
     // Ignore storage errors
@@ -830,6 +875,7 @@ function buildPermalinkUrl() {
   p.set('ay', state.ayanamsa);
   if (state.masaSystem !== 'amanta') p.set('masa', state.masaSystem);
   if (state.frameMode === 'heliocentric') p.set('frame', 'helio');
+  else if (state.frameMode === 'horizon') p.set('frame', 'sky');
   if (state.scriptMode !== 'iast') p.set('script', state.scriptMode);
   if (state.topocentric) p.set('topocentric', '1');
   if (state.showLabels !== DEFAULT_FEATURES.labels) p.set('labels', state.showLabels ? '1' : '0');
@@ -898,6 +944,8 @@ function saveFeaturePreferences() {
       nodes: state.showNodes,
       navagrahas: state.showNavagrahas,
       stars: state.showStars,
+      celEq: state.showCelEq,
+      skyGlow: state.showSkyGlow,
       topocentric: state.topocentric,
       ayanamsa: state.ayanamsa,
       frameMode: state.frameMode,
@@ -914,6 +962,8 @@ function applyFeatureTogglesToUI() {
   setNakAsterismsVisibleUI(state.showNakStars, false);
   setNodesVisibleUI(state.showNodes, false);
   setStarsVisibleUI(state.showStars, false);
+  setCelEqVisibleUI(state.showCelEq, false);
+  setSkyGlowVisibleUI(state.showSkyGlow, false);
   if (state.scene) state.scene.setNavagrahasVisible(state.showNavagrahas);
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = state.showNavagrahas;
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = state.showNavagrahas;
@@ -922,26 +972,44 @@ function applyFeatureTogglesToUI() {
   if ($('ayanamsa-select-almanac')) $('ayanamsa-select-almanac').value = state.ayanamsa;
   if ($('chk-topocentric')) $('chk-topocentric').checked = state.topocentric;
   syncFrameModeUI();
+  setSpeedUI(state.frameSpeeds[state.frameMode] ?? DEFAULT_FRAME_SPEEDS[state.frameMode] ?? 86400, false);
   if (state.scene) state.scene.setFrameMode(state.frameMode);
+}
+
+function setSpeedUI(val, rememberForFrame = true) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return;
+  state.speedSecPerSec = num;
+  if (rememberForFrame) {
+    state.frameSpeeds[state.frameMode] = num;
+  }
+  if ($('speed-select')) $('speed-select').value = String(num);
+  if ($('m-speed-select')) $('m-speed-select').value = String(num);
 }
 
 function syncFrameModeUI() {
   document.body.classList.toggle('helio-mode', state.frameMode === 'heliocentric');
+  document.body.classList.toggle('horizon-mode', state.frameMode === 'horizon');
   document.querySelectorAll('.frame-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.frame === state.frameMode);
   });
+  const skyBtn = $('btn-open-sky-dome');
+  if (skyBtn) {
+    skyBtn.textContent = state.frameMode === 'horizon' ? 'Back to Geo ←' : 'Open Sky Dome →';
+  }
 }
 
 async function setFrameModeUI(mode, persist = true) {
-  const next = mode === 'heliocentric' ? 'heliocentric' : 'geocentric';
+  const next = mode === 'heliocentric' ? 'heliocentric' : (mode === 'horizon' ? 'horizon' : 'geocentric');
   state.frameMode = next;
   syncFrameModeUI();
+  setSpeedUI(state.frameSpeeds[next] ?? DEFAULT_FRAME_SPEEDS[next] ?? 86400, false);
   if (persist) saveFeaturePreferences();
   if (state.scene) {
     state.scene.setFrameMode(next);
   }
   updateConceptHudForFrame();
-  if (next === 'heliocentric') {
+  if (next === 'heliocentric' || next === 'horizon') {
     await ensureWindowAround(state.et);
   }
   refreshFrame(false, true);
@@ -950,12 +1018,14 @@ async function setFrameModeUI(mode, persist = true) {
 function updateConceptHudForFrame() {
   const tip = state.frameMode === 'heliocentric'
     ? CONCEPT_TIPS.heliocentric
-    : (CONCEPT_TIPS[state.focusMode] || CONCEPT_TIPS.overview);
+    : (state.frameMode === 'horizon'
+      ? CONCEPT_TIPS.horizon
+      : (CONCEPT_TIPS[state.focusMode] || CONCEPT_TIPS.overview));
   $('concept-hud-badge').textContent = tip.badge;
   $('concept-hud-body').textContent = tip.body;
   const legend = $('ring-legend');
   if (legend) {
-    legend.classList.toggle('hidden', state.frameMode === 'heliocentric' || !(state.focusMode === 'nakshatra' || state.focusMode === 'overview'));
+    legend.classList.toggle('hidden', state.frameMode !== 'geocentric' || !(state.focusMode === 'nakshatra' || state.focusMode === 'overview'));
   }
 }
 
@@ -967,6 +1037,8 @@ async function resetFeatureToggles() {
   state.showNodes = DEFAULT_FEATURES.nodes;
   state.showNavagrahas = DEFAULT_FEATURES.navagrahas;
   state.showStars = DEFAULT_FEATURES.stars;
+  state.showCelEq = DEFAULT_FEATURES.celEq;
+  state.showSkyGlow = DEFAULT_FEATURES.skyGlow;
   applyFeatureTogglesToUI();
   saveFeaturePreferences();
   refreshFrame(false, true);
@@ -1052,6 +1124,24 @@ function setStarsVisibleUI(visible, persist = true) {
   if (state.scene) state.scene.setStarfieldVisible(show);
   if ($('chk-stars-pop')) $('chk-stars-pop').checked = show;
   if ($('chk-stars-panel')) $('chk-stars-panel').checked = show;
+  if (persist) saveFeaturePreferences();
+}
+
+function setCelEqVisibleUI(visible, persist = true) {
+  const show = Boolean(visible);
+  state.showCelEq = show;
+  if (state.scene) state.scene.setCelestialEquatorVisible(show);
+  if ($('chk-cel-eq-pop')) $('chk-cel-eq-pop').checked = show;
+  if ($('chk-cel-eq-panel')) $('chk-cel-eq-panel').checked = show;
+  if (persist) saveFeaturePreferences();
+}
+
+function setSkyGlowVisibleUI(visible, persist = true) {
+  const show = Boolean(visible);
+  state.showSkyGlow = show;
+  if (state.scene) state.scene.setSkyGlowVisible(show);
+  if ($('chk-sky-glow-pop')) $('chk-sky-glow-pop').checked = show;
+  if ($('chk-sky-glow-panel')) $('chk-sky-glow-panel').checked = show;
   if (persist) saveFeaturePreferences();
 }
 
@@ -1421,9 +1511,12 @@ function bindEvents() {
     btn.addEventListener('click', () => applyScriptMode(btn.dataset.script, true));
   });
 
-  // Observer reference frame toggle (Geocentric bhūkendrikam vs Heliocentric sūryakendrikam)
+  // Observer reference frame toggle (Geo / Helio / Sky)
   document.querySelectorAll('.frame-btn').forEach((btn) => {
     btn.addEventListener('click', () => setFrameModeUI(btn.dataset.frame, true));
+  });
+  $('btn-open-sky-dome')?.addEventListener('click', () => {
+    setFrameModeUI(state.frameMode === 'horizon' ? 'geocentric' : 'horizon', true);
   });
 
   // Mode pills (desktop + mobile)
@@ -1498,6 +1591,10 @@ function bindEvents() {
   $('chk-nodes-panel')?.addEventListener('change', (e) => setNodesVisibleUI(e.target.checked));
   $('chk-stars-pop')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));
   $('chk-stars-panel')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));
+  $('chk-cel-eq-pop')?.addEventListener('change', (e) => setCelEqVisibleUI(e.target.checked));
+  $('chk-cel-eq-panel')?.addEventListener('change', (e) => setCelEqVisibleUI(e.target.checked));
+  $('chk-sky-glow-pop')?.addEventListener('change', (e) => { setSkyGlowVisibleUI(e.target.checked); refreshFrame(false, true); });
+  $('chk-sky-glow-panel')?.addEventListener('change', (e) => { setSkyGlowVisibleUI(e.target.checked); refreshFrame(false, true); });
   document.querySelectorAll('[data-features-reset]').forEach((btn) => {
     btn.addEventListener('click', () => resetFeatureToggles());
   });
@@ -1581,13 +1678,8 @@ function bindEvents() {
     e.currentTarget.textContent = state.direction > 0 ? 'Fwd' : 'Rev';
   });
 
-  const onSpeedChange = (val) => {
-    state.speedSecPerSec = Number(val);
-    $('speed-select').value = String(val);
-    $('m-speed-select').value = String(val);
-  };
-  $('speed-select').addEventListener('change', (e) => onSpeedChange(e.target.value));
-  $('m-speed-select').addEventListener('change', (e) => onSpeedChange(e.target.value));
+  $('speed-select').addEventListener('change', (e) => setSpeedUI(e.target.value, true));
+  $('m-speed-select').addEventListener('change', (e) => setSpeedUI(e.target.value, true));
 
   const onNow = () => { setPlaying(false); jumpToUtcIso(null); };
   $('btn-now').addEventListener('click', onNow);

@@ -37,6 +37,51 @@ export function shortestAngleDeg(a, b) {
   return d;
 }
 
+export function compassDirFromAz(azDeg) {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  return dirs[Math.round(mod360(azDeg) / 22.5) % 16];
+}
+
+function mul3x3(A, B) {
+  return [
+    [
+      A[0][0] * B[0][0] + A[0][1] * B[1][0] + A[0][2] * B[2][0],
+      A[0][0] * B[0][1] + A[0][1] * B[1][1] + A[0][2] * B[2][1],
+      A[0][0] * B[0][2] + A[0][1] * B[1][2] + A[0][2] * B[2][2],
+    ],
+    [
+      A[1][0] * B[0][0] + A[1][1] * B[1][0] + A[1][2] * B[2][0],
+      A[1][0] * B[0][1] + A[1][1] * B[1][1] + A[1][2] * B[2][1],
+      A[1][0] * B[0][2] + A[1][1] * B[1][2] + A[1][2] * B[2][2],
+    ],
+    [
+      A[2][0] * B[0][0] + A[2][1] * B[1][0] + A[2][2] * B[2][0],
+      A[2][0] * B[0][1] + A[2][1] * B[1][1] + A[2][2] * B[2][1],
+      A[2][0] * B[0][2] + A[2][1] * B[1][2] + A[2][2] * B[2][2],
+    ],
+  ];
+}
+
+function mul3x3T(A, B) {
+  return [
+    [
+      A[0][0] * B[0][0] + A[0][1] * B[0][1] + A[0][2] * B[0][2],
+      A[0][0] * B[1][0] + A[0][1] * B[1][1] + A[0][2] * B[1][2],
+      A[0][0] * B[2][0] + A[0][1] * B[2][1] + A[0][2] * B[2][2],
+    ],
+    [
+      A[1][0] * B[0][0] + A[1][1] * B[0][1] + A[1][2] * B[0][2],
+      A[1][0] * B[1][0] + A[1][1] * B[1][1] + A[1][2] * B[1][2],
+      A[1][0] * B[2][0] + A[1][1] * B[2][1] + A[1][2] * B[2][2],
+    ],
+    [
+      A[2][0] * B[0][0] + A[2][1] * B[0][1] + A[2][2] * B[0][2],
+      A[2][0] * B[1][0] + A[2][1] * B[1][1] + A[2][2] * B[1][2],
+      A[2][0] * B[2][0] + A[2][1] * B[2][1] + A[2][2] * B[2][2],
+    ],
+  ];
+}
+
 export function formatDMS(deg, signed = false) {
   const neg = signed && deg < 0;
   const val = signed ? Math.abs(deg) : mod360(deg);
@@ -740,12 +785,14 @@ export class JyotishaEngine {
       };
     }
 
-    // 6. Optional 5 classical visible planets (pañcatārāgrahāḥ -> full navagrahāḥ) & Heliocentric frame
-    const frameMode = options.frameMode === 'heliocentric' ? 'heliocentric' : 'geocentric';
+    // 6. Optional 5 classical visible planets (pañcatārāgrahāḥ -> full navagrahāḥ) & Reference Frame
+    const frameMode = options.frameMode === 'heliocentric'
+      ? 'heliocentric'
+      : (options.frameMode === 'horizon' ? 'horizon' : 'geocentric');
     let planets = null;
     let conjunctions = [];
     let heliocentric = null;
-    if (options.includePlanets || frameMode === 'heliocentric') {
+    if (options.includePlanets || frameMode === 'heliocentric' || frameMode === 'horizon') {
       const pRes = this.computePlanets(et, ayanamsaDeg, eop, sunGeo.lonDeg, moonGeo.lonDeg, frameMode === 'heliocentric');
       planets = pRes.planets;
       conjunctions = pRes.conjunctions;
@@ -768,11 +815,17 @@ export class JyotishaEngine {
       et, dateUtc, ayanamsaId, ayanamsaDeg, sunGeo.lonDeg, sunLonSid, tithiIdx, options.masaSystem || 'amanta'
     );
 
+    // 8. Local Horizon (kṣitijamaṇḍalam) — J2000/Ecliptic -> ENU, Sun/Moon/Nodes Alt-Az, & rising lagnam
+    const horizon = this.computeHorizon(
+      et, dateUtc, eop, observer, ayanamsaDeg, uSun, uMoon, rahuUnitEcl, ketuUnitEcl, planets
+    );
+
     return {
       et,
       dateUtc,
       frameMode,
       heliocentric,
+      horizon,
       ayanamsaId,
       ayanamsaDeg,
       topocentric,
@@ -961,6 +1014,108 @@ export class JyotishaEngine {
       ayanaDiffers,
       degToNextSidSolstice,
       ayanamsaDeg,
+    };
+  }
+
+  /**
+   * Compute observer-centered Local Horizon (kṣitijamaṇḍalam) coordinates via
+   * SPICE J2000 -> ITRF93 (binary Earth PCK with GAST fallback) -> Local ENU,
+   * real-time Sun/Moon/planet Altitude & Azimuth, and the rising sidereal lagnam.
+   */
+  computeHorizon(et, dateUtc, eop, observer, ayanamsaDeg, sunUnitEcl, moonUnitEcl, rahuUnitEcl, ketuUnitEcl, planets = null) {
+    const phi = observer.lat * DEG2RAD;
+    const lam = observer.lon * DEG2RAD;
+    const sinP = Math.sin(phi), cosP = Math.cos(phi);
+    const sinL = Math.sin(lam), cosL = Math.cos(lam);
+
+    // ITRF93 -> Local ENU (East, North, Up)
+    const R_itrfToEnu = [
+      [-sinL, cosL, 0],
+      [-sinP * cosL, -sinP * sinL, cosP],
+      [cosP * cosL, cosP * sinL, sinP],
+    ];
+
+    // J2000 -> ITRF93 (prefer high-precision binary Earth PCK; fallback to True Equator + GAST)
+    let R_j2000ToItrf = this.pck ? pxform('J2000', 'ITRF93', et, this.pck, eop) : null;
+    if (!R_j2000ToItrf) {
+      const R_j2000ToEq = pxform('J2000', 'TRUE_EQUATOR_OF_DATE', et, null, eop);
+      const gRad = getGASTDeg(dateUtc, et, eop, null) * DEG2RAD;
+      const cg = Math.cos(gRad), sg = Math.sin(gRad);
+      const R_zGast = [
+        [cg, sg, 0],
+        [-sg, cg, 0],
+        [0, 0, 1],
+      ];
+      R_j2000ToItrf = mul3x3(R_zGast, R_j2000ToEq);
+    }
+
+    const R_j2000ToEnu = mul3x3(R_itrfToEnu, R_j2000ToItrf);
+    const R_j2000ToEcl = pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE', et, null, eop);
+    const R_eclToEnu = mul3x3T(R_j2000ToEnu, R_j2000ToEcl);
+
+    const enuToAltAz = (enu) => {
+      const altDeg = Math.asin(Math.max(-1, Math.min(1, enu[2]))) * RAD2DEG;
+      const azDeg = mod360(Math.atan2(enu[0], enu[1]) * RAD2DEG);
+      return { enu, altDeg, azDeg, compass: compassDirFromAz(azDeg) };
+    };
+
+    const sun = enuToAltAz(mxv(R_eclToEnu, sunUnitEcl));
+    const moon = enuToAltAz(mxv(R_eclToEnu, moonUnitEcl));
+    const rahu = enuToAltAz(mxv(R_eclToEnu, rahuUnitEcl));
+    const ketu = enuToAltAz(mxv(R_eclToEnu, ketuUnitEcl));
+
+    // Exact Ascendant (lagnam): eastern horizon intersection of True Ecliptic of Date (U = 0, E > 0)
+    // For ecliptic point (cos λ, sin λ, 0): U(λ) = R[2][0] cos λ + R[2][1] sin λ = 0
+    let lagnaRad = Math.atan2(-R_eclToEnu[2][0], R_eclToEnu[2][1]);
+    const eastAtLagna = R_eclToEnu[0][0] * Math.cos(lagnaRad) + R_eclToEnu[0][1] * Math.sin(lagnaRad);
+    if (eastAtLagna < 0) lagnaRad += Math.PI;
+    const lagnaTropDeg = mod360(lagnaRad * RAD2DEG);
+    const lagnaSidDeg = mod360(lagnaTropDeg - ayanamsaDeg);
+    const lagnaRashi = RASHIS[Math.min(11, Math.floor(lagnaSidDeg / 30))];
+    const nakWidth = 360 / 27;
+    const lagnaNakFloat = lagnaSidDeg / nakWidth;
+    const lagnaNakIdx = Math.min(26, Math.floor(lagnaNakFloat));
+    const lagnaPada = Math.min(4, Math.floor((lagnaNakFloat - lagnaNakIdx) * 4) + 1);
+    const lagnaEnu = mxv(R_eclToEnu, [Math.cos(lagnaRad), Math.sin(lagnaRad), 0]);
+    const lagnaAzDeg = mod360(Math.atan2(lagnaEnu[0], lagnaEnu[1]) * RAD2DEG);
+
+    const descTropDeg = mod360(lagnaTropDeg + 180);
+    const descSidDeg = mod360(lagnaSidDeg + 180);
+    const descRashi = RASHIS[Math.min(11, Math.floor(descSidDeg / 30))];
+    const descEnu = [-lagnaEnu[0], -lagnaEnu[1], -lagnaEnu[2]];
+
+    const planetHorizons = planets
+      ? planets.map((p) => ({
+          id: p.id,
+          ...enuToAltAz(mxv(R_eclToEnu, p.unitEcl)),
+        }))
+      : null;
+
+    return {
+      R_j2000ToEnu,
+      R_eclToEnu,
+      sun,
+      moon,
+      rahu,
+      ketu,
+      lagnam: {
+        lonTropDeg: lagnaTropDeg,
+        lonSidDeg: lagnaSidDeg,
+        rashi: lagnaRashi,
+        rashiDeg: lagnaSidDeg % 30,
+        nakshatra: NAKSHATRAS[lagnaNakIdx],
+        pada: lagnaPada,
+        enu: lagnaEnu,
+        azDeg: lagnaAzDeg,
+      },
+      astamagnam: {
+        lonTropDeg: descTropDeg,
+        lonSidDeg: descSidDeg,
+        rashi: descRashi,
+        enu: descEnu,
+        azDeg: mod360(lagnaAzDeg + 180),
+      },
+      planets: planetHorizons,
     };
   }
 

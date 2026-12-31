@@ -217,6 +217,24 @@ $$
 
 - **Tropical vs. Sidereal *ayanam*:** *uttarāyaṇam* holds when $\lambda _ S \in [270^\circ, 360^\circ) \cup [0^\circ, 90^\circ)$ and *dakṣiṇāyanam* when $\lambda _ S \in [90^\circ, 270^\circ)$. Evaluating this predicate on both tropical $\lambda _ S^{\mathrm{say}}$ and sidereal $\lambda _ S^{\mathrm{nir}}$ directly exposes the $\sim 24.2^\circ$ *ayanāṁśaḥ* gap between the tropical solstices (Dec 21 / Jun 21) and sidereal *makarasaṅkrāntiḥ* / *karkaṭasaṅkrāntiḥ* (Jan 14 / Jul 16).
 
+### 4.8 Local Horizon (*kṣitijamaṇḍalam*) & Rising *lagnam*
+
+For observer geodetic latitude $\phi$ and east longitude $\lambda _ {\mathrm{obs}}$, the rotation from Earth-fixed `ITRF93` to local East–North–Up (`ENU`) is:
+
+$$
+R_{\mathrm{ITRF93}\to\mathrm{ENU}} = \begin{bmatrix}
+-\sin\lambda_{\mathrm{obs}} & \cos\lambda_{\mathrm{obs}} & 0 \\
+-\sin\phi\cos\lambda_{\mathrm{obs}} & -\sin\phi\sin\lambda_{\mathrm{obs}} & \cos\phi \\
+\cos\phi\cos\lambda_{\mathrm{obs}} & \cos\phi\sin\lambda_{\mathrm{obs}} & \sin\phi
+\end{bmatrix}
+$$
+
+Composing $R _ {\mathrm{J2000}\to\mathrm{ENU}} = R _ {\mathrm{ITRF93}\to\mathrm{ENU}} R _ {\mathrm{J2000}\to\mathrm{ITRF93}}$ and $R _ {\mathrm{Ecl}\to\mathrm{ENU}} = R _ {\mathrm{J2000}\to\mathrm{ENU}} R _ {\mathrm{J2000}\to\mathrm{Ecl}}^T$ maps any sky vector $\vec{u} _ {\mathrm{ENU}} = (E, N, U)$ directly to local altitude $h = \arcsin(U)$ and azimuth $A = \mathrm{atan2}(E, N) \bmod 360^\circ$. The rising eastern-horizon intersection of the ecliptic (***lagnam***, where $U(\lambda) = R _ {20}\cos\lambda + R _ {21}\sin\lambda = 0$ and $E(\lambda) > 0$) is solved analytically as:
+
+$$
+\lambda_{\mathrm{lagna}}^{\mathrm{say}} = \mathrm{atan2}(-R_{20},\; R_{21}) \quad (+180^\circ\ \text{if } E < 0), \qquad \lambda_{\mathrm{lagna}}^{\mathrm{nir}} = \left(\lambda_{\mathrm{lagna}}^{\mathrm{say}} - A\right) \bmod 360^\circ
+$$
+
 ---
 
 ## 5. *rāhuḥ* (☊) & *ketuḥ* (☋) — Lunar Orbital Nodes

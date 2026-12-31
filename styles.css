@@ -216,12 +216,22 @@ code {
   white-space: nowrap;
 }
 
-body.helio-mode .mode-pills {
+body.helio-mode .mode-pills,
+body.horizon-mode .mode-pills {
   visibility: hidden;
   pointer-events: none;
 }
 
-body.helio-mode .mobile-mode-strip {
+body.helio-mode .mobile-mode-strip,
+body.horizon-mode .mobile-mode-strip {
+  display: none !important;
+}
+
+/* Hide frame-inapplicable layer toggles cleanly in Geo, Helio, & Sky modes */
+body.helio-mode .toggle-geo-only,
+body.helio-mode .toggle-geo-sky,
+body.horizon-mode .toggle-geo-only,
+body:not(.horizon-mode) .toggle-sky-only {
   display: none !important;
 }
 
@@ -262,7 +272,25 @@ body.helio-mode .mobile-mode-strip {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1420px) {
+  .brand-sub {
+    display: none;
+  }
+  .mode-pill {
+    font-size: 0.71rem;
+    padding: 4px 7px;
+  }
+  .script-btn {
+    font-size: 0.69rem;
+    padding: 3px 6px;
+  }
+  .topbar-actions {
+    gap: 4px;
+  }
 }
 
 .script-toggle {
@@ -1214,6 +1242,18 @@ body.helio-mode .mobile-mode-strip {
 .compact-select:focus {
   outline: none;
   border-color: var(--cyan);
+}
+
+.horizon-card {
+  gap: 6px;
+}
+
+.horizon-altaz-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(140, 175, 240, 0.14);
 }
 
 /* Control Boxes */

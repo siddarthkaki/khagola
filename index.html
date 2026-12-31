@@ -89,6 +89,7 @@
       <div class="script-toggle" role="group" aria-label="Reference frame">
         <button type="button" class="script-btn frame-btn active" data-frame="geocentric" title="bhūkendrikam — Geocentric Ecliptic Frame (Earth at center)">Geo</button>
         <button type="button" class="script-btn frame-btn" data-frame="heliocentric" title="sūryakendrikam — Heliocentric Ecliptic Frame (Sun at center)">Helio</button>
+        <button type="button" class="script-btn frame-btn" data-frame="horizon" title="kṣitijamaṇḍalam — Local Horizon Sky Dome &amp; Rising lagnam">Sky</button>
       </div>
       <button id="btn-cam-top" class="icon-btn" title="Top-down Ecliptic View" aria-label="Top-down Ecliptic View">Top</button>
       <button id="btn-cam-3d" class="icon-btn" title="Oblique 3D View" aria-label="Oblique 3D View">3D</button>
@@ -113,38 +114,52 @@
             <button type="button" class="chip-btn" data-label-reset title="Reset to default for active script">Default</button>
             <button type="button" class="chip-btn" data-label-step="0.1" title="Larger 3D labels">A+</button>
           </div>
-          <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+          <div class="control-row toggle-geo-sky" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
             <span class="muted-small" data-deva="राशयः (12 Signs)" data-iast="rāśayaḥ (12 signs)">rāśayaḥ (12 signs)</span>
             <label class="toggle-check">
               <input id="chk-rashis-pop" type="checkbox" checked />
               <span>Show</span>
             </label>
           </div>
-          <div class="control-row" style="margin-top:6px;">
+          <div class="control-row toggle-geo-sky" style="margin-top:6px;">
             <span class="muted-small" data-deva="नक्षत्राणि (27 Mansions)" data-iast="nakṣatrāṇi (27 mansions)">nakṣatrāṇi (27 mansions)</span>
             <label class="toggle-check">
               <input id="chk-nakshatras-pop" type="checkbox" checked />
               <span>Show</span>
             </label>
           </div>
-          <div class="control-row" style="margin-top:6px;">
+          <div class="control-row toggle-geo-sky" style="margin-top:6px;">
             <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
             <label class="toggle-check">
               <input id="chk-nak-stars-pop" type="checkbox" checked />
               <span>Show</span>
             </label>
           </div>
-          <div class="control-row" style="margin-top:6px;">
+          <div class="control-row toggle-geo-only" style="margin-top:6px;">
             <span class="muted-small" data-deva="नवग्रहाः (All 9)" data-iast="navagrahāḥ (all 9)">navagrahāḥ (all 9)</span>
             <label class="toggle-check">
               <input id="chk-navagrahas-pop" type="checkbox" />
               <span>Show</span>
             </label>
           </div>
-          <div class="control-row" style="margin-top:6px;">
+          <div class="control-row toggle-geo-sky" style="margin-top:6px;">
             <span class="muted-small" data-deva="राहुकेतू (Nodes)" data-iast="rāhuketū (nodes)">rāhuketū (nodes)</span>
             <label class="toggle-check">
               <input id="chk-nodes-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row toggle-sky-only" style="margin-top:6px;">
+            <span class="muted-small" data-deva="ध्रुवः • नाडीवृत्तम्" data-iast="dhruvaḥ &amp; nāḍīvṛttam">dhruvaḥ &amp; nāḍīvṛttam</span>
+            <label class="toggle-check">
+              <input id="chk-cel-eq-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row toggle-sky-only" style="margin-top:6px;">
+            <span class="muted-small" data-deva="सन्ध्या (Day / Night Sky)" data-iast="sandhyā (day / night sky)">sandhyā (day / night sky)</span>
+            <label class="toggle-check">
+              <input id="chk-sky-glow-pop" type="checkbox" checked />
               <span>Show</span>
             </label>
           </div>
@@ -447,6 +462,35 @@
             </div>
           </article>
 
+          <!-- Local Horizon (kṣitijamaṇḍalam), Rising lagnam & Sun/Moon Alt-Az -->
+          <article id="horizon-card" class="p-card horizon-card">
+            <div class="control-row">
+              <div class="control-title" style="margin:0;">
+                <span data-deva="क्षितिजमण्डलम् • लग्नम्" data-iast="kṣitijamaṇḍalam &amp; lagnam">kṣitijamaṇḍalam &amp; lagnam</span>
+              </div>
+              <button type="button" id="btn-open-sky-dome" class="link-btn" title="Switch 3D view to observer-centered Local Horizon Sky Dome">Open Sky Dome →</button>
+            </div>
+            <div class="calendar-masa-row">
+              <div id="val-lagnam-name" class="p-value" style="margin:0;">—</div>
+              <span id="val-lagnam-az" class="pill-tag cyan">East —</span>
+            </div>
+            <div id="val-lagnam-sub" class="p-sub">—</div>
+            <div class="horizon-altaz-grid">
+              <div class="ayana-row">
+                <span class="ayana-k">☉ <span data-deva="सूर्यः" data-iast="sūryaḥ">sūryaḥ</span></span>
+                <span id="val-hor-sun" class="ayana-v">—</span>
+              </div>
+              <div class="ayana-row">
+                <span class="ayana-k">☽ <span data-deva="चन्द्रः" data-iast="candraḥ">candraḥ</span></span>
+                <span id="val-hor-moon" class="ayana-v">—</span>
+              </div>
+              <div class="ayana-row">
+                <span class="ayana-k" data-deva="आकाशस्थितिः (Sky)" data-iast="sky phase (sandhyā)">sky phase (sandhyā)</span>
+                <span id="val-hor-sky-phase" class="ayana-v">—</span>
+              </div>
+            </div>
+          </article>
+
         </section>
 
         <!-- TAB 2: NAVAGRAHAS (9 GRAHAS: 5 CLASSICAL PLANETS + RAHU & KETU NODES) -->
@@ -622,45 +666,60 @@
               <button type="button" class="chip-btn" data-label-step="0.1">A+</button>
             </div>
             <div class="muted-small">Defaults — IAST 100%, देव 125% (saved separately per script).</div>
-            <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+            <div class="control-row" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);flex-wrap:wrap;gap:6px;">
               <span class="muted-small">Reference frame</span>
               <div class="masa-toggle" role="group" aria-label="Reference frame">
                 <button type="button" class="masa-btn frame-btn active" data-frame="geocentric" data-deva="भूकेन्द्रिकम्" data-iast="bhūkendrikam">bhūkendrikam</button>
                 <button type="button" class="masa-btn frame-btn" data-frame="heliocentric" data-deva="सूर्यकेन्द्रिकम्" data-iast="sūryakendrikam">sūryakendrikam</button>
+                <button type="button" class="masa-btn frame-btn" data-frame="horizon" data-deva="क्षितिजमण्डलम्" data-iast="kṣitijamaṇḍalam">kṣitijamaṇḍalam</button>
               </div>
             </div>
-            <div class="control-row" style="margin-top:6px;">
+            <div class="control-row toggle-geo-sky" style="margin-top:6px;">
               <span class="muted-small" data-deva="राशयः (12 Signs)" data-iast="rāśayaḥ (12 signs)">rāśayaḥ (12 signs)</span>
               <label class="toggle-check">
                 <input id="chk-rashis-panel" type="checkbox" checked />
                 <span>Show</span>
               </label>
             </div>
-            <div class="control-row" style="margin-top:6px;">
+            <div class="control-row toggle-geo-sky" style="margin-top:6px;">
               <span class="muted-small" data-deva="नक्षत्राणि (27 Mansions)" data-iast="nakṣatrāṇi (27 mansions)">nakṣatrāṇi (27 mansions)</span>
               <label class="toggle-check">
                 <input id="chk-nakshatras-panel" type="checkbox" checked />
                 <span>Show</span>
               </label>
             </div>
-            <div class="control-row" style="margin-top:6px;">
+            <div class="control-row toggle-geo-sky" style="margin-top:6px;">
               <span class="muted-small" data-deva="नक्षत्रताराः (Star Groups)" data-iast="nakṣatram star groups">nakṣatram star groups</span>
               <label class="toggle-check">
                 <input id="chk-nak-stars-panel" type="checkbox" checked />
                 <span>Show</span>
               </label>
             </div>
-            <div class="control-row" style="margin-top:6px;">
+            <div class="control-row toggle-geo-only" style="margin-top:6px;">
               <span class="muted-small" data-deva="नवग्रहाः (All 9)" data-iast="navagrahāḥ (all 9)">navagrahāḥ (all 9)</span>
               <label class="toggle-check">
                 <input id="chk-navagrahas-panel" type="checkbox" />
                 <span>Show</span>
               </label>
             </div>
-            <div class="control-row" style="margin-top:6px;">
+            <div class="control-row toggle-geo-sky" style="margin-top:6px;">
               <span class="muted-small" data-deva="राहुकेतू (Nodes)" data-iast="rāhuketū (nodes)">rāhuketū (nodes)</span>
               <label class="toggle-check">
                 <input id="chk-nodes-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row toggle-sky-only" style="margin-top:6px;">
+              <span class="muted-small" data-deva="ध्रुवः • नाडीवृत्तम्" data-iast="dhruvaḥ &amp; nāḍīvṛttam">dhruvaḥ &amp; nāḍīvṛttam</span>
+              <label class="toggle-check">
+                <input id="chk-cel-eq-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row toggle-sky-only" style="margin-top:6px;">
+              <span class="muted-small" data-deva="सन्ध्या (Day / Night Sky)" data-iast="sandhyā (day / night sky)">sandhyā (day / night sky)</span>
+              <label class="toggle-check">
+                <input id="chk-sky-glow-panel" type="checkbox" checked />
                 <span>Show</span>
               </label>
             </div>

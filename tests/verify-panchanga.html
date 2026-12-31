@@ -148,6 +148,22 @@
       add('2026-12-30 Solstice Gap', 'Tropical vs. Sidereal ayanam', 'uttarāyaṇam / dakṣiṇāyanam', `${sDecAm.calendar.ayanaTropical.name} / ${sDecAm.calendar.ayanaSidereal.name}`, null);
       add('2026-12-30 Solstice Gap', 'ayanaDiffers flag', 'true', String(sDecAm.calendar.ayanaDiffers), null);
 
+      // --- CASE 6: Local Horizon (kṣitijamaṇḍalam) & Rising lagnam ---
+      const sunAltRefUjj = engine.solarAltitudeDeg(sUjj.dateUtc, sUjj.et, ujjain.lat, ujjain.lon);
+      const sunAltHorUjj = sUjj.horizon.sun.altDeg;
+      const altErrDeg = Math.abs(sunAltHorUjj - sunAltRefUjj);
+      add('2024-04-08 Ujjain Sky', 'Horizon Sun Alt vs. solarAltitudeDeg', `${sunAltRefUjj.toFixed(4)}°`, `${sunAltHorUjj.toFixed(4)}°`, altErrDeg * 60, 0.05);
+
+      const lagUjj = sUjj.horizon.lagnam;
+      const lagAltDeg = Math.asin(Math.max(-1, Math.min(1, lagUjj.enu[2]))) * 180 / Math.PI;
+      add('2024-04-08 Ujjain Sky', 'lagnam lies on horizon (|Alt| < 0.001°)', '0.0000°', `${lagAltDeg.toFixed(4)}°`, Math.abs(lagAltDeg) * 60, 0.06);
+      add('2024-04-08 Ujjain Sky', 'lagnam rises in East (Az ∈ 45°–135°)', 'true', String(lagUjj.enu[0] > 0 && lagUjj.azDeg > 45 && lagUjj.azDeg < 135), null);
+
+      // Verify lagnam advances smoothly eastward over +2h (~25°–38°)
+      const sUjj2h = engine.computeSnapshot(sUjj.et + 7200, { observer: ujjain, includeBoundaries: false });
+      const dLag2h = mod360(sUjj2h.horizon.lagnam.lonSidDeg - lagUjj.lonSidDeg);
+      add('2024-04-08 Ujjain Sky', 'lagnam +2h sidereal advance', '20°–40°', `${dLag2h.toFixed(2)}° (${lagUjj.rashi.name} → ${sUjj2h.horizon.lagnam.rashi.name})`, dLag2h > 20 && dLag2h < 40 ? 0 : 99, 1.0);
+
       const tbody = document.getElementById('tbody');
       let passed = 0;
       for (const r of rows) {

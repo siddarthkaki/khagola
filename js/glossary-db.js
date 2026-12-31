@@ -347,6 +347,30 @@ export const GLOSSARY_TERMS = Object.freeze([
     keywords: 'madhyarekha ujjain avanti prime meridian zero longitude',
     def: 'The classical Indian prime meridian passing through Ujjain (avantī, 23.18°N, 75.79°E), used as the reference longitude in sūrya-siddhāntaḥ and classical Indian astronomy.',
   },
+  {
+    term: 'kṣitijamaṇḍalam',
+    deva: 'क्षितिजमण्डलम्',
+    cat: 'sky',
+    focus: 'overview',
+    keywords: 'kshitijamandala horizon local sky dome zenith khamadhya azimuth altitude enu',
+    def: 'The observer’s local horizon circle and overhead sky dome (with cardinal points N/E/S/W and local zenith, khamadhyam). Computed from SPICE J2000 → ITRF93 Earth orientation transformed to local East-North-Up coordinates.',
+  },
+  {
+    term: 'lagnam',
+    deva: 'लग्नम्',
+    cat: 'sky',
+    focus: 'overview',
+    keywords: 'lagna ascendant rising sign eastern horizon ecliptic intersection',
+    def: 'The Ascendant — the exact sidereal rāśiḥ and degree of the ecliptic (krāntivṛttam) rising on the observer’s eastern horizon at a given instant, cycling through all 12 rāśayaḥ once every sidereal day (~23h 56m).',
+  },
+  {
+    term: 'dhruvaḥ & nāḍīvṛttam',
+    deva: 'ध्रुवः • नाडीवृत्तम्',
+    cat: 'sky',
+    focus: 'overview',
+    keywords: 'dhruva polaris celestial pole equator nadivritta vishuvadvritta diurnal axis latitude',
+    def: 'The Celestial Pole (dhruvaḥ — fixed at an altitude equal to the observer’s latitude φ) and Celestial Equator (nāḍīvṛttam — great circle perpendicular to the polar axis, meeting due East and due West). Every star and planet appears to revolve daily around dhruvaḥ parallel to nāḍīvṛttam.',
+  },
 
   // --- Bodies, siddhāntaḥ & SPICE ---
   {

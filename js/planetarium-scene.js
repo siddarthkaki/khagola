@@ -31,6 +31,8 @@ const R_MOON  = 2.85;
 const R_SUN   = 5.00;
 const R_EARTH_HELIO = 3.65;
 const R_MOON_HELIO  = 0.78;
+const R_DOME        = 9.60; // Outer Sky Dome (horizon ring, nakṣatram star groups, rāśiḥ/nakṣatram labels)
+const R_DOME_INNER  = 6.90; // Inner Sky Dome (navagrahāḥ, ecliptic arc, rāhuḥ/ketuḥ)
 const R_RASHI_IN  = 5.92;
 const R_RASHI_OUT = 6.62;
 const R_NAK_IN    = 6.96;
@@ -362,6 +364,10 @@ function drawLabelTexture(text, options = {}) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  if (!bg) {
+    ctx.shadowColor = 'rgba(4, 8, 18, 0.92)';
+    ctx.shadowBlur = Math.round(5 * dpr);
+  }
   ctx.font = mainFont;
   ctx.fillStyle = color;
   ctx.fillText(text, c.width / 2, subtext ? Math.round(31 * dpr) : c.height / 2 + Math.round(1.5 * dpr));
@@ -471,7 +477,7 @@ export class PlanetariumScene {
     this.labelScale = labelScale;
     this.inclinationScale = 2.5;
     this.focusMode = 'overview';
-    this.frameMode = 'geocentric'; // 'geocentric' | 'heliocentric'
+    this.frameMode = 'geocentric'; // 'geocentric' | 'heliocentric' | 'horizon'
     this.theme = 'dark';
     this.showLabels = true;
     this.showRashis = true;
@@ -481,6 +487,9 @@ export class PlanetariumScene {
     this.showLunarPlane = true;
     this.showNakAsterisms = true;
     this.showNavagrahas = false;
+    this.showCelestialEquator = true;
+    this.showSkyGlow = true;
+    this.lastPoleHemi = null;
 
     this.cameraTargetGoal = null;
     this.cameraPosGoal = null;
@@ -505,6 +514,7 @@ export class PlanetariumScene {
     this._initNodes();
     this._initConceptOverlays();
     this._initHeliocentric();
+    this._initHorizonDome();
     this.setScriptMode(this.scriptMode);
 
     this._onResize = this.resize.bind(this);
@@ -608,6 +618,7 @@ export class PlanetariumScene {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uGlobalAlpha: { value: 1.0 },
       },
       vertexShader: `
         attribute float aSize;
@@ -626,13 +637,14 @@ export class PlanetariumScene {
       fragmentShader: `
         varying vec3 vColor;
         varying float vAlpha;
+        uniform float uGlobalAlpha;
         void main() {
           vec2 d = gl_PointCoord - vec2(0.5);
           float r2 = dot(d, d);
           if (r2 > 0.25) discard;
           float falloff = exp(-r2 * 16.0);
           vec3 col = mix(vColor, vec3(1.0), exp(-r2 * 42.0) * 0.45);
-          gl_FragColor = vec4(col, falloff * vAlpha);
+          gl_FragColor = vec4(col, falloff * vAlpha * uGlobalAlpha);
         }
       `,
       vertexColors: true,
@@ -1063,11 +1075,11 @@ export class PlanetariumScene {
       ptsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
       ptsGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
       const ptsMat = new THREE.PointsMaterial({
-        size: 0.22,
+        size: 0.17,
         map: starDotTex,
         vertexColors: true,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.65,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         sizeAttenuation: true,
@@ -1091,49 +1103,81 @@ export class PlanetariumScene {
 
   setRashisVisible(visible) {
     this.showRashis = Boolean(visible);
-    const active = this.showRashis && this.frameMode !== 'heliocentric';
-    if (this.rashiGroup) this.rashiGroup.visible = active;
-    this.rashiLabels.forEach((l) => { l.visible = this.showLabels && active; });
+    const activeGeo = this.showRashis && this.frameMode === 'geocentric';
+    if (this.rashiGroup) this.rashiGroup.visible = activeGeo;
+    this.rashiLabels.forEach((l) => { l.visible = this.showLabels && activeGeo; });
     if (this.rashiProjRay) {
-      this.rashiProjRay.visible = active && (this.focusMode === 'nakshatra');
+      this.rashiProjRay.visible = activeGeo && (this.focusMode === 'nakshatra');
     }
+    if (this.horizonRashiOuterGroup) this.horizonRashiOuterGroup.visible = this.showRashis;
+    if (this.horizonRashiLabelGroup) this.horizonRashiLabelGroup.visible = this.showLabels && this.showRashis;
   }
 
   setNakshatrasVisible(visible) {
     this.showNakshatras = Boolean(visible);
-    const active = this.showNakshatras && this.frameMode !== 'heliocentric';
-    if (this.nakGroup) this.nakGroup.visible = active;
-    if (this.yogataraGroup) this.yogataraGroup.visible = active;
+    const activeGeo = this.showNakshatras && this.frameMode === 'geocentric';
+    if (this.nakGroup) this.nakGroup.visible = activeGeo;
+    if (this.yogataraGroup) this.yogataraGroup.visible = activeGeo;
     if (this.nakAsterismGroup) {
-      this.nakAsterismGroup.visible = active && this.showNakAsterisms;
+      this.nakAsterismGroup.visible = activeGeo && this.showNakAsterisms;
+    }
+    if (this.horizonYogataraGroup) {
+      this.horizonYogataraGroup.visible = this.showNakshatras;
+    }
+    if (this.horizonAsterismGroup) {
+      this.horizonAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
+    }
+    if (this.horizonNakLabelGroup) {
+      this.horizonNakLabelGroup.visible = this.showLabels && this.showNakshatras;
     }
     if (this.activeYogataraLabel) {
-      this.activeYogataraLabel.visible = this.showLabels && active;
+      this.activeYogataraLabel.visible = this.showLabels && activeGeo;
     }
-    this.nakLabels.forEach((l) => { l.visible = this.showLabels && active; });
+    this.nakLabels.forEach((l) => { l.visible = this.showLabels && activeGeo; });
     if (this.nakProjRay) {
-      this.nakProjRay.visible = active && (this.focusMode === 'nakshatra' || this.focusMode === 'overview');
+      this.nakProjRay.visible = activeGeo && (this.focusMode === 'nakshatra' || this.focusMode === 'overview');
     }
   }
 
   setNakAsterismsVisible(visible) {
     this.showNakAsterisms = Boolean(visible);
-    const active = this.showNakshatras && this.showNakAsterisms && this.frameMode !== 'heliocentric';
+    const activeGeo = this.showNakshatras && this.showNakAsterisms && this.frameMode === 'geocentric';
     if (this.nakAsterismGroup) {
-      this.nakAsterismGroup.visible = active;
+      this.nakAsterismGroup.visible = activeGeo;
+    }
+    if (this.horizonYogataraGroup) {
+      this.horizonYogataraGroup.visible = this.showNakshatras;
+    }
+    if (this.horizonAsterismGroup) {
+      this.horizonAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
     }
   }
 
   setNodesVisible(visible) {
     this.showNodes = Boolean(visible);
-    if (this.nodesGroup) this.nodesGroup.visible = this.showNodes;
-    if (this.rahuLabel) this.rahuLabel.visible = this.showLabels && this.showNodes;
-    if (this.ketuLabel) this.ketuLabel.visible = this.showLabels && this.showNodes;
+    if (this.nodesGroup) this.nodesGroup.visible = this.showNodes && this.frameMode === 'geocentric';
+    if (this.rahuLabel) this.rahuLabel.visible = this.showLabels && this.showNodes && this.frameMode === 'geocentric';
+    if (this.ketuLabel) this.ketuLabel.visible = this.showLabels && this.showNodes && this.frameMode === 'geocentric';
+    if (this.horizonNodesGroup) this.horizonNodesGroup.visible = this.showNodes;
   }
 
   setStarfieldVisible(visible) {
     this.showStarfield = Boolean(visible);
     if (this.stars) this.stars.visible = this.showStarfield;
+  }
+
+  setCelestialEquatorVisible(visible) {
+    this.showCelestialEquator = Boolean(visible);
+    if (this.horizonPoleEqGroup) this.horizonPoleEqGroup.visible = this.showCelestialEquator;
+  }
+
+  setSkyGlowVisible(visible) {
+    this.showSkyGlow = Boolean(visible);
+    if (this.horizonSkyShell) this.horizonSkyShell.visible = this.showSkyGlow;
+    if (!this.showSkyGlow && this.frameMode === 'horizon') {
+      this.setTheme(this.theme);
+      if (this.starfieldMat) this.starfieldMat.uniforms.uGlobalAlpha.value = 1.0;
+    }
   }
 
   _initNavagrahas() {
@@ -1225,10 +1269,10 @@ export class PlanetariumScene {
       bodyGroup.add(label);
       this.navagrahaGroup.add(bodyGroup);
 
-      // Vertical ecliptic latitude drop-line & footprint dot
+      // Vertical ecliptic/altitude drop-line & footprint dot
       const dropLine = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-        new THREE.LineBasicMaterial({ color: p.hex, transparent: true, opacity: 0.35 })
+        new THREE.LineDashedMaterial({ color: p.hex, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.45 })
       );
       this.navagrahaGroup.add(dropLine);
 
@@ -1265,13 +1309,14 @@ export class PlanetariumScene {
   setNavagrahasVisible(visible) {
     this.showNavagrahas = Boolean(visible);
     const isHelio = this.frameMode === 'heliocentric';
+    const isSky = this.frameMode === 'horizon';
     if (this.navagrahaGroup) {
-      this.navagrahaGroup.visible = isHelio || this.showNavagrahas;
+      this.navagrahaGroup.visible = isHelio || isSky || this.showNavagrahas;
     }
-    const showCoreLabels = this.showLabels && (isHelio || this.showNavagrahas);
+    const showCoreLabels = this.showLabels && (isHelio || isSky || this.showNavagrahas);
     if (this.sunLabel) this.sunLabel.visible = showCoreLabels;
     if (this.moonLabel) this.moonLabel.visible = showCoreLabels;
-    if (this.earthLabel) this.earthLabel.visible = showCoreLabels;
+    if (this.earthLabel) this.earthLabel.visible = this.showLabels && !isSky && (isHelio || this.showNavagrahas);
     if (this.showNavagrahas) {
       this.lastPlanetTrailEt = null;
     }
@@ -1337,30 +1382,594 @@ export class PlanetariumScene {
     });
   }
 
+  _initHorizonDome() {
+    this.horizonGroup = new THREE.Group();
+    this.horizonGroup.visible = false;
+    this.scene.add(this.horizonGroup);
+
+    // 1. Translucent local ground disk at y = -0.02 (softly dims stars/ecliptic below horizon)
+    const groundGeo = new THREE.CircleGeometry(R_DOME, 96);
+    groundGeo.rotateX(-Math.PI / 2);
+    this.horizonGroundMat = new THREE.MeshBasicMaterial({
+      color: 0x07101f,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const groundMesh = new THREE.Mesh(groundGeo, this.horizonGroundMat);
+    groundMesh.position.y = -0.02;
+    this.horizonGroup.add(groundMesh);
+
+    // 1b. Subtle Day / Twilight (sandhyā) / Night atmospheric sky hemisphere shell
+    const skyShellGeo = new THREE.SphereGeometry(R_DOME + 0.08, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2);
+    this.horizonSkyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uZenithColor: { value: new THREE.Color(0x0b162d) },
+        uHorizonColor: { value: new THREE.Color(0x16294a) },
+        uOpacity: { value: 0.0 },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenithColor;
+        uniform vec3 uHorizonColor;
+        uniform float uOpacity;
+        varying vec3 vDir;
+        void main() {
+          float h = clamp(vDir.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uZenithColor, pow(h, 0.52));
+          float alpha = clamp(uOpacity * (1.0 - 0.25 * h), 0.0, 0.42);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+    });
+    this.horizonSkyShell = new THREE.Mesh(skyShellGeo, this.horizonSkyMat);
+    this.horizonSkyShell.renderOrder = -1;
+    this.horizonSkyShell.visible = this.showSkyGlow;
+    this.horizonGroup.add(this.horizonSkyShell);
+
+    // Horizon ring (kṣitijavṛttam)
+    const makeRingAtAlt = (altDeg, colorHex, opacity) => {
+      const a = altDeg * DEG2RAD;
+      const r = R_DOME * Math.cos(a);
+      const y = R_DOME * Math.sin(a) + (altDeg === 0 ? 0.01 : 0);
+      const pts = [];
+      for (let i = 0; i <= 128; i++) {
+        const th = (i / 128) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(th) * r, y, -Math.sin(th) * r));
+      }
+      return new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+      );
+    };
+    this.horizonGroup.add(makeRingAtAlt(0, 0x38f2c8, 0.78));
+    this.horizonGroup.add(makeRingAtAlt(30, 0x4b7cb8, 0.14));
+    this.horizonGroup.add(makeRingAtAlt(60, 0x4b7cb8, 0.14));
+
+    // Subtle inner-dome reference ring on ground plane (separates inner navagrahāḥ dome from outer star dome)
+    const innerPts = [];
+    for (let i = 0; i <= 128; i++) {
+      const th = (i / 128) * Math.PI * 2;
+      innerPts.push(new THREE.Vector3(Math.cos(th) * R_DOME_INNER, 0.008, -Math.sin(th) * R_DOME_INNER));
+    }
+    const innerRing = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(innerPts),
+      new THREE.LineDashedMaterial({ color: 0x5c96d8, dashSize: 0.22, gapSize: 0.16, transparent: true, opacity: 0.24 })
+    );
+    innerRing.computeLineDistances();
+    this.horizonGroup.add(innerRing);
+
+    // Local Meridian (N -> Zenith -> S) and Prime Vertical (E -> Zenith -> W) semicircles
+    const makeDomeArc = (azStartRad, colorHex, opacity) => {
+      const pts = [];
+      for (let i = 0; i <= 64; i++) {
+        const alt = (i / 64) * Math.PI;
+        const c = Math.cos(alt);
+        const s = Math.sin(alt);
+        pts.push(new THREE.Vector3(
+          R_DOME * c * Math.sin(azStartRad),
+          R_DOME * s,
+          -R_DOME * c * Math.cos(azStartRad)
+        ));
+      }
+      return new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+      );
+    };
+    this.horizonGroup.add(makeDomeArc(0, 0x5c96d8, 0.22)); // N-S Meridian
+    this.horizonGroup.add(makeDomeArc(Math.PI / 2, 0x5c96d8, 0.18)); // E-W Prime Vertical
+
+    // Subtle ground compass cross (N-S & E-W)
+    const crossMat = new THREE.LineBasicMaterial({ color: 0x38f2c8, transparent: true, opacity: 0.18 });
+    this.horizonGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.005, -R_DOME), new THREE.Vector3(0, 0.005, R_DOME)]),
+      crossMat
+    ));
+    this.horizonGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-R_DOME, 0.005, 0), new THREE.Vector3(R_DOME, 0.005, 0)]),
+      crossMat
+    ));
+
+    // 2. Cardinal Horizon Labels (N / E / S / W) & Local Zenith Marker
+    const cardinals = [
+      { key: 'N', iast: 'N • uttaraḥ',   deva: 'N • उत्तरः',   pos: [0, 0.35, -(R_DOME + 0.65)], color: '#6cf2ff' },
+      { key: 'E', iast: 'E • pūrvaḥ',    deva: 'E • पूर्वः',   pos: [R_DOME + 0.65, 0.35, 0],    color: '#ffe29a' },
+      { key: 'S', iast: 'S • dakṣiṇaḥ',  deva: 'S • दक्षिणः',  pos: [0, 0.35, R_DOME + 0.65],    color: '#9db8e6' },
+      { key: 'W', iast: 'W • paścimaḥ',  deva: 'W • पश्चिमः',  pos: [-(R_DOME + 0.65), 0.35, 0], color: '#9db8e6' },
+    ];
+    this.horizonCardinalLabels = cardinals.map((c) => {
+      const sp = createLabelSprite(c.iast, {
+        color: c.color,
+        bg: 'rgba(8, 16, 32, 0.86)',
+        border: 'rgba(56, 242, 200, 0.42)',
+        fontSize: 20,
+        scale: 0.92,
+      });
+      sp.position.set(...c.pos);
+      this.horizonGroup.add(sp);
+      return { ...c, sprite: sp };
+    });
+
+    const zenithDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0x38f2c8 })
+    );
+    zenithDot.position.set(0, R_DOME, 0);
+    this.horizonGroup.add(zenithDot);
+
+    this.horizonZenithLabel = createLabelSprite('Zenith • khamadhyam', {
+      color: '#6cf2ff',
+      bg: 'rgba(8, 16, 32, 0.84)',
+      border: 'rgba(56, 242, 200, 0.45)',
+      fontSize: 19,
+      scale: 0.86,
+    });
+    this.horizonZenithLabel.position.set(0, R_DOME + 0.55, 0);
+    this.horizonGroup.add(this.horizonZenithLabel);
+
+    // 3. Moving Ecliptic Arc (krāntivṛttam — bright gold above horizon, dimmed below)
+    const eclSegs = 144;
+    const eclGeo = new THREE.BufferGeometry();
+    eclGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((eclSegs + 1) * 3), 3));
+    eclGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((eclSegs + 1) * 3), 3));
+    this.horizonEclLine = new THREE.Line(
+      eclGeo,
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 })
+    );
+    this.horizonGroup.add(this.horizonEclLine);
+
+    // 3a. Outer-sphere 12 sidereal rāśiḥ 30° extent arcs & perpendicular boundary ticks (at R_DOME, meeting lagnam)
+    const domeDotTex = createGlowTexture('rgba(255,255,255,1)', 'rgba(220,242,255,0.55)', 'rgba(180,220,255,0)');
+    this.horizonRashiOuterGroup = new THREE.Group();
+    this.horizonRashiOuterGroup.visible = this.showRashis;
+
+    const rashiArcSubSegs = 10; // 12 rashis * 10 chords = 120 line segments (240 vertices)
+    const rashiArcGeo = new THREE.BufferGeometry();
+    rashiArcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * rashiArcSubSegs * 2 * 3), 3));
+    rashiArcGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12 * rashiArcSubSegs * 2 * 3), 3));
+    this.horizonRashiArcs = new THREE.LineSegments(
+      rashiArcGeo,
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88 })
+    );
+    this.horizonRashiOuterGroup.add(this.horizonRashiArcs);
+
+    const rashiTickGeo = new THREE.BufferGeometry();
+    rashiTickGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 2 * 3), 3));
+    rashiTickGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12 * 2 * 3), 3));
+    this.horizonRashiBoundaryTicks = new THREE.LineSegments(
+      rashiTickGeo,
+      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 })
+    );
+    this.horizonRashiOuterGroup.add(this.horizonRashiBoundaryTicks);
+
+    // Luminous teal ribbon highlighting the currently rising lagnam 30° rāśiḥ arc on the outer sphere
+    const lagnaRibSegs = 16;
+    const lagnaRibGeo = new THREE.BufferGeometry();
+    lagnaRibGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lagnaRibSegs * 6 * 3), 3));
+    lagnaRibGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lagnaRibSegs * 6 * 3), 3));
+    this.horizonLagnaArcRibbon = new THREE.Mesh(
+      lagnaRibGeo,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.50,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.horizonRashiOuterGroup.add(this.horizonLagnaArcRibbon);
+    this.horizonGroup.add(this.horizonRashiOuterGroup);
+    this.lastHorizonLagnaIdx = -1;
+
+    // 3b. Borderless warm-gold floating rāśiḥ labels on the outer dome (just below ecliptic arc)
+    this.horizonRashiLabelGroup = new THREE.Group();
+    this.horizonRashiLabelGroup.visible = this.showLabels && this.showRashis;
+    this.horizonRashiLabels = RASHIS.map((r, idx) => {
+      const sp = createLabelSprite(r.name, {
+        color: 'rgba(255, 214, 112, 0.88)',
+        bg: null,
+        border: null,
+        fontSize: 17,
+        scale: 0.78,
+      });
+      sp.visible = false;
+      this.horizonRashiLabelGroup.add(sp);
+      return { rashi: r, idx, sprite: sp };
+    });
+    this.horizonGroup.add(this.horizonRashiLabelGroup);
+
+    // 3c. Sky Dome rāhuḥ ☊ & ketuḥ ☋ mathematical node crosshairs along the ecliptic arc (non-physical points)
+    this.horizonNodesGroup = new THREE.Group();
+    this.horizonNodesGroup.visible = this.showNodes;
+    const makeSkyNode = (armHex, coreHex, labelTxt, labelColor, labelBg, labelBorder) => {
+      const g = new THREE.Group();
+      const reticle = new THREE.Group();
+      const armMat = new THREE.MeshBasicMaterial({ color: armHex, transparent: true, opacity: 0.95 });
+      const coreMat = new THREE.MeshBasicMaterial({ color: coreHex, transparent: true, opacity: 0.95 });
+      const armLen = 0.19;
+      const armThick = 0.026;
+      const gap = 0.07;
+      const offset = gap + armLen * 0.5;
+
+      // Four precision reticle arms tangent to the Sky Dome (X/Z local plane; +Y aligned to radial outward)
+      const xBarGeo = new THREE.BoxGeometry(armLen, armThick, armThick);
+      const zBarGeo = new THREE.BoxGeometry(armThick, armThick, armLen);
+      const yBarGeo = new THREE.BoxGeometry(armThick * 0.85, 0.24, armThick * 0.85);
+
+      const xPos = new THREE.Mesh(xBarGeo, armMat);
+      xPos.position.x = offset;
+      const xNeg = new THREE.Mesh(xBarGeo, armMat);
+      xNeg.position.x = -offset;
+      const zPos = new THREE.Mesh(zBarGeo, armMat);
+      zPos.position.z = offset;
+      const zNeg = new THREE.Mesh(zBarGeo, armMat);
+      zNeg.position.z = -offset;
+      const yTick = new THREE.Mesh(yBarGeo, armMat);
+
+      // Tiny pinpoint dot marking exact mathematical crossing (no planetary sphere or star halo)
+      const coreDot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 8), coreMat);
+
+      reticle.add(xPos, xNeg, zPos, zNeg, yTick, coreDot);
+      g.add(reticle);
+
+      const lbl = createLabelSprite(labelTxt, {
+        color: labelColor,
+        bg: labelBg,
+        border: labelBorder,
+        fontSize: 20,
+        scale: 0.90,
+      });
+      lbl.position.set(0, 0.56, 0);
+      g.add(lbl);
+      const drop = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineDashedMaterial({ color: armHex, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.45 })
+      );
+      const foot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 10, 8),
+        new THREE.MeshBasicMaterial({ color: armHex, transparent: true, opacity: 0.65 })
+      );
+      this.horizonNodesGroup.add(g);
+      this.horizonNodesGroup.add(drop);
+      this.horizonNodesGroup.add(foot);
+      return { group: g, reticle, armMat, coreMat, label: lbl, drop, foot };
+    };
+    this.horizonRahu = makeSkyNode(
+      0xc78cff, 0xf2e0ff,
+      'rāhuḥ ☊', '#ddb4ff', 'rgba(26, 12, 42, 0.84)', 'rgba(185, 117, 255, 0.6)'
+    );
+    this.horizonKetu = makeSkyNode(
+      0xff8770, 0xffe0d8,
+      'ketuḥ ☋', '#ff9c87', 'rgba(42, 16, 14, 0.84)', 'rgba(255, 135, 112, 0.6)'
+    );
+    this.horizonGroup.add(this.horizonNodesGroup);
+
+    // 4. Rising Eastern Horizon lagnam ascendant reticle & label (mathematical horizon point, not a planet/star)
+    this.horizonLagnaGroup = new THREE.Group();
+    this.horizonLagnaReticle = new THREE.Group();
+    const lagnaMat = new THREE.MeshBasicMaterial({ color: 0x38f2c8, side: THREE.DoubleSide });
+    const lagnaRingGeo = new THREE.RingGeometry(0.16, 0.21, 32);
+    lagnaRingGeo.rotateX(-Math.PI / 2);
+    this.horizonLagnaReticle.add(new THREE.Mesh(lagnaRingGeo, lagnaMat));
+
+    // Four open crosshair tick bars around the horizon reticle ring
+    const lArmLen = 0.16;
+    const lArmThick = 0.024;
+    const lArmOff = 0.23 + lArmLen * 0.5;
+    const lXGeo = new THREE.BoxGeometry(lArmLen, lArmThick, lArmThick);
+    const lZGeo = new THREE.BoxGeometry(lArmThick, lArmThick, lArmLen);
+    const lXp = new THREE.Mesh(lXGeo, lagnaMat); lXp.position.x = lArmOff;
+    const lXn = new THREE.Mesh(lXGeo, lagnaMat); lXn.position.x = -lArmOff;
+    const lZp = new THREE.Mesh(lZGeo, lagnaMat); lZp.position.z = lArmOff;
+    const lZn = new THREE.Mesh(lZGeo, lagnaMat); lZn.position.z = -lArmOff;
+    this.horizonLagnaReticle.add(lXp, lXn, lZp, lZn);
+
+    // Slender vertical rising-point stem & upward chevron (^) indicating Eastern ascendant (udaya)
+    const lStem = new THREE.Mesh(
+      new THREE.BoxGeometry(0.022, 0.44, 0.022),
+      new THREE.MeshBasicMaterial({ color: 0x6fffe0, transparent: true, opacity: 0.88 })
+    );
+    lStem.position.y = 0.22;
+    this.horizonLagnaReticle.add(lStem);
+
+    const chevPts = [
+      new THREE.Vector3(-0.14, 0.32, 0),
+      new THREE.Vector3(0, 0.47, 0),
+      new THREE.Vector3(0.14, 0.32, 0),
+      new THREE.Vector3(0, 0.32, -0.14),
+      new THREE.Vector3(0, 0.47, 0),
+      new THREE.Vector3(0, 0.32, 0.14),
+    ];
+    this.horizonLagnaReticle.add(new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints([
+        chevPts[0], chevPts[1], chevPts[1], chevPts[2],
+        chevPts[3], chevPts[4], chevPts[4], chevPts[5],
+      ]),
+      new THREE.LineBasicMaterial({ color: 0x7affea })
+    ));
+    this.horizonLagnaGroup.add(this.horizonLagnaReticle);
+
+    this.horizonLagnaLabel = createLabelSprite('lagnam', {
+      color: '#6fffe0',
+      bg: 'rgba(8, 28, 30, 0.90)',
+      border: 'rgba(56, 242, 200, 0.65)',
+      fontSize: 21,
+      scale: 0.95,
+    });
+    this.horizonLagnaLabel.position.set(0, 0.92, 0);
+    this.horizonLagnaGroup.add(this.horizonLagnaLabel);
+    this.horizonGroup.add(this.horizonLagnaGroup);
+    this.horizonLagnaSpoke = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0x38f2c8, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.65 })
+    );
+    this.horizonGroup.add(this.horizonLagnaSpoke);
+    this.lastLagnaLabelTxt = '';
+
+    // 5. All 27 yogatārāḥ anchor stars (including single-star ārdrā, citrā, svātī) & classical nakṣatram star groups
+    // Stored in J2000 at R_AST, rotated O(1) via R_j2000ToEnu!
+    const R_AST = R_DOME - 0.14;
+    const domeSpRgb = {
+      O: [0.68, 0.84, 1.00],
+      B: [0.76, 0.88, 1.00],
+      A: [0.94, 0.97, 1.00],
+      F: [1.00, 0.97, 0.88],
+      G: [1.00, 0.92, 0.72],
+      K: [1.00, 0.82, 0.56],
+      M: [1.00, 0.66, 0.45],
+    };
+
+    this.horizonYogataraGroup = new THREE.Group();
+    this.horizonYogataraGroup.visible = this.showNakshatras;
+    const yogaHips = new Set();
+    const yogaPts = new Float32Array(NAKSHATRAS.length * 3);
+    const yogaCols = new Float32Array(NAKSHATRAS.length * 3);
+    NAKSHATRAS.forEach((n, idx) => {
+      yogaHips.add(n.hip);
+      const ra = n.raDeg * DEG2RAD;
+      const dec = n.decDeg * DEG2RAD;
+      yogaPts[idx * 3]     = R_AST * Math.cos(dec) * Math.cos(ra);
+      yogaPts[idx * 3 + 1] = R_AST * Math.cos(dec) * Math.sin(ra);
+      yogaPts[idx * 3 + 2] = R_AST * Math.sin(dec);
+      const rgb = domeSpRgb[n.sp] || domeSpRgb.A;
+      const bright = Math.max(0.68, Math.min(1.0, (5.4 - n.mag) / 4.2));
+      yogaCols[idx * 3]     = rgb[0] * bright;
+      yogaCols[idx * 3 + 1] = rgb[1] * bright;
+      yogaCols[idx * 3 + 2] = rgb[2] * bright;
+    });
+    const yogaPtsGeo = new THREE.BufferGeometry();
+    yogaPtsGeo.setAttribute('position', new THREE.BufferAttribute(yogaPts, 3));
+    yogaPtsGeo.setAttribute('color', new THREE.BufferAttribute(yogaCols, 3));
+    this.horizonYogataraGroup.add(new THREE.Points(
+      yogaPtsGeo,
+      new THREE.PointsMaterial({
+        size: 0.30,
+        map: domeDotTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.96,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true,
+      })
+    ));
+    this.horizonGroup.add(this.horizonYogataraGroup);
+
+    this.horizonAsterismGroup = new THREE.Group();
+    this.horizonAsterismGroup.visible = this.showNakshatras && this.showNakAsterisms;
+    const hipToVec = new Map();
+    const companionPts = [];
+    Object.entries(NAKSHATRA_ASTERISM_STARS).forEach(([hipStr, s]) => {
+      const hip = Number(hipStr);
+      const ra = s.raDeg * DEG2RAD;
+      const dec = s.decDeg * DEG2RAD;
+      const v = [
+        R_AST * Math.cos(dec) * Math.cos(ra),
+        R_AST * Math.cos(dec) * Math.sin(ra),
+        R_AST * Math.sin(dec),
+      ];
+      hipToVec.set(hip, v);
+      if (!yogaHips.has(hip)) {
+        companionPts.push(v[0], v[1], v[2]);
+      }
+    });
+    const edgeVerts = [];
+    NAKSHATRA_ASTERISMS.forEach((a) => {
+      a.edges.forEach(([h1, h2]) => {
+        const p1 = hipToVec.get(h1);
+        const p2 = hipToVec.get(h2);
+        if (p1 && p2) {
+          edgeVerts.push(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
+        }
+      });
+    });
+    const astLineGeo = new THREE.BufferGeometry();
+    astLineGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgeVerts, 3));
+    this.horizonAsterismGroup.add(new THREE.LineSegments(
+      astLineGeo,
+      new THREE.LineBasicMaterial({ color: 0x62c6ff, transparent: true, opacity: 0.42 })
+    ));
+    const astPtsGeo = new THREE.BufferGeometry();
+    astPtsGeo.setAttribute('position', new THREE.Float32BufferAttribute(companionPts, 3));
+    this.horizonAsterismGroup.add(new THREE.Points(
+      astPtsGeo,
+      new THREE.PointsMaterial({
+        color: 0xd6f2ff,
+        size: 0.16,
+        map: domeDotTex,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        sizeAttenuation: true,
+      })
+    ));
+    this.horizonGroup.add(this.horizonAsterismGroup);
+
+    // 5b. Borderless cyan floating labels for the 27 nakṣatrāṇi above the local horizon (outer star dome)
+    this.horizonNakLabelGroup = new THREE.Group();
+    this.horizonNakLabelGroup.visible = this.showLabels && this.showNakshatras;
+    this.horizonNakLabels = NAKSHATRAS.map((n) => {
+      const ra = n.raDeg * DEG2RAD;
+      const dec = n.decDeg * DEG2RAD;
+      const uJ2000 = [Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)];
+      const sp = createLabelSprite(n.name, {
+        color: 'rgba(158, 226, 255, 0.78)',
+        bg: null,
+        border: null,
+        fontSize: 15,
+        scale: 0.68,
+      });
+      sp.visible = false;
+      this.horizonNakLabelGroup.add(sp);
+      return { nak: n, uJ2000, sprite: sp };
+    });
+    this.horizonGroup.add(this.horizonNakLabelGroup);
+
+    // 6. Sun & Moon altitude drop-lines & horizon footprint dots (matching all 9 navagrahāḥ)
+    this.horizonSunDrop = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xffd269, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.45 })
+    );
+    this.horizonSunFoot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.03, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd269, transparent: true, opacity: 0.65 })
+    );
+    this.horizonGroup.add(this.horizonSunDrop, this.horizonSunFoot);
+
+    this.horizonMoonDrop = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0x7bc8ff, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.45 })
+    );
+    this.horizonMoonFoot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.03, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0x7bc8ff, transparent: true, opacity: 0.65 })
+    );
+    this.horizonGroup.add(this.horizonMoonDrop, this.horizonMoonFoot);
+
+    // 7. Celestial Pole (dhruvaḥ) & Celestial Equator (nāḍīvṛttam) on the outer dome
+    this.horizonPoleEqGroup = new THREE.Group();
+    this.horizonPoleEqGroup.visible = this.showCelestialEquator;
+
+    const celEqSegs = 128;
+    const celEqGeo = new THREE.BufferGeometry();
+    celEqGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((celEqSegs + 1) * 3), 3));
+    celEqGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((celEqSegs + 1) * 3), 3));
+    this.horizonCelEqLine = new THREE.Line(
+      celEqGeo,
+      new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 0.28, gapSize: 0.18, transparent: true, opacity: 0.76 })
+    );
+    this.horizonPoleEqGroup.add(this.horizonCelEqLine);
+
+    this.horizonCelEqLabel = createLabelSprite('nāḍīvṛttam', {
+      color: 'rgba(168, 186, 255, 0.86)',
+      bg: null,
+      border: null,
+      fontSize: 15,
+      scale: 0.72,
+    });
+    this.horizonPoleEqGroup.add(this.horizonCelEqLabel);
+
+    // Subtle dashed polar axis line from observer origin to the visible Celestial Pole
+    this.horizonPoleAxis = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -R_DOME)]),
+      new THREE.LineDashedMaterial({ color: 0x9ab0ff, dashSize: 0.22, gapSize: 0.16, transparent: true, opacity: 0.42 })
+    );
+    this.horizonPoleEqGroup.add(this.horizonPoleAxis);
+
+    // Hollow precision reticle at the Celestial Pole (non-physical axis intersection)
+    this.horizonPoleMarker = new THREE.Group();
+    const poleMat = new THREE.MeshBasicMaterial({ color: 0xb2c4ff, side: THREE.DoubleSide });
+    const poleRing = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.175, 24), poleMat);
+    this.horizonPoleMarker.add(poleRing);
+    const pTickGeoX = new THREE.BoxGeometry(0.12, 0.022, 0.022);
+    const pTickGeoY = new THREE.BoxGeometry(0.022, 0.12, 0.022);
+    const pXp = new THREE.Mesh(pTickGeoX, poleMat); pXp.position.x = 0.24;
+    const pXn = new THREE.Mesh(pTickGeoX, poleMat); pXn.position.x = -0.24;
+    const pYp = new THREE.Mesh(pTickGeoY, poleMat); pYp.position.y = 0.24;
+    const pYn = new THREE.Mesh(pTickGeoY, poleMat); pYn.position.y = -0.24;
+    this.horizonPoleMarker.add(pXp, pXn, pYp, pYn);
+    this.horizonPoleEqGroup.add(this.horizonPoleMarker);
+
+    this.horizonPoleLabel = createLabelSprite('dhruvaḥ • N Pole', {
+      color: '#c2d2ff',
+      bg: 'rgba(12, 18, 38, 0.84)',
+      border: 'rgba(154, 176, 255, 0.50)',
+      fontSize: 18,
+      scale: 0.82,
+    });
+    this.horizonPoleEqGroup.add(this.horizonPoleLabel);
+    this.horizonGroup.add(this.horizonPoleEqGroup);
+  }
+
   setFrameMode(mode) {
     const isHelio = mode === 'heliocentric';
-    this.frameMode = isHelio ? 'heliocentric' : 'geocentric';
+    const isSky = mode === 'horizon';
+    const isGeo = !isHelio && !isSky;
+    this.frameMode = isHelio ? 'heliocentric' : (isSky ? 'horizon' : 'geocentric');
+    this.lastStarfieldEt = null; // Force starfield orientation update on frame change
 
     if (this.helioGroup) this.helioGroup.visible = isHelio;
+    if (this.horizonGroup) this.horizonGroup.visible = isSky;
+    if (!isSky) {
+      this.setTheme(this.theme);
+      if (this.starfieldMat) this.starfieldMat.uniforms.uGlobalAlpha.value = 1.0;
+    }
     if (this.sunLight) this.sunLight.visible = !isHelio;
     if (this.helioSunLight) this.helioSunLight.visible = isHelio;
 
+    // Show Earth sphere, ecliptic plane & sidereal reference axes in Geo/Helio (hidden in observer Sky Dome)
+    if (this.earthTiltGroup) this.earthTiltGroup.visible = !isSky;
+    if (this.eclipticGroup) this.eclipticGroup.visible = !isSky;
+    if (this.siderealGroup) this.siderealGroup.visible = !isSky;
+
     // Toggle geocentric-only elements cleanly
-    this.sunRay.visible = !isHelio;
-    this.moonRay.visible = !isHelio;
-    this.moonDropLine.visible = !isHelio;
-    this.moonProjDot.visible = !isHelio;
-    this.lunarOrbitLine.visible = !isHelio;
-    if (this.sunOrbitLine) this.sunOrbitLine.visible = !isHelio;
-    if (this.moonRefLine) this.moonRefLine.visible = !isHelio;
+    this.sunRay.visible = isGeo;
+    this.moonRay.visible = isGeo;
+    this.moonDropLine.visible = isGeo;
+    this.moonProjDot.visible = isGeo;
+    this.lunarOrbitLine.visible = isGeo;
+    if (this.sunOrbitLine) this.sunOrbitLine.visible = isGeo;
+    if (this.moonRefLine) this.moonRefLine.visible = isGeo;
     if (this.eclipticDiskMesh) {
       const diskScale = isHelio ? (R_NAK_OUT / (R_SUN + 0.35)) : 1.0;
       this.eclipticDiskMesh.scale.set(diskScale, 1, diskScale);
     }
-    this.nodesGroup.visible = !isHelio && this.showNodes;
-    if (this.ayanamsaArcMesh) this.ayanamsaArcMesh.visible = !isHelio;
+    this.nodesGroup.visible = isGeo && this.showNodes;
+    if (this.ayanamsaArcMesh) this.ayanamsaArcMesh.visible = isGeo;
 
-    if (isHelio) {
+    if (isHelio || isSky) {
       this.tithiWedgeGroup.visible = false;
       this.tithiTicksLines.visible = false;
       this.yogaGroup.visible = false;
@@ -1368,7 +1977,6 @@ export class PlanetariumScene {
       this.rashiProjRay.visible = false;
       this.lunarPlaneDisk.visible = false;
       this.navagrahaGroup.visible = true;
-      // Hide geocentric rāśayaḥ & nakṣatrāṇi rings (and rim asterisms) to avoid finite-ring parallax
       if (this.rashiGroup) this.rashiGroup.visible = false;
       if (this.nakGroup) this.nakGroup.visible = false;
       if (this.yogataraGroup) this.yogataraGroup.visible = false;
@@ -1384,12 +1992,25 @@ export class PlanetariumScene {
       }
       if (this.sunLabel) this.sunLabel.visible = this.showLabels;
       if (this.moonLabel) this.moonLabel.visible = this.showLabels;
-      if (this.earthLabel) this.earthLabel.visible = this.showLabels;
+      if (this.earthLabel) this.earthLabel.visible = this.showLabels && isHelio;
+      if (isSky) {
+        this.setCameraPreset('horizon');
+      } else {
+        this.setCameraPreset('overview');
+      }
     } else {
       this.earthTiltGroup.position.set(0, 0, 0);
       this.earthTiltGroup.scale.setScalar(1);
-      this.sunGroup.scale.setScalar(1);
-      this.moonGroup.scale.setScalar(1);
+      if (this.sunVisual) this.sunVisual.scale.setScalar(1);
+      if (this.moonVisual) this.moonVisual.scale.setScalar(1);
+      if (this.sunLabel) {
+        this.sunLabel.position.set(0, 1.08, 0);
+        this.sunLabel.material.opacity = 1.0;
+      }
+      if (this.moonLabel) {
+        this.moonLabel.position.set(0, 0.56, 0);
+        this.moonLabel.material.opacity = 1.0;
+      }
       if (this.earthLabel) this.earthLabel.position.set(0, R_EARTH + 0.42, 0);
       this.navagrahaGroup.visible = this.showNavagrahas;
       if (this.planetItems) {
@@ -1404,18 +2025,21 @@ export class PlanetariumScene {
       this.setNakAsterismsVisible(this.showNakAsterisms);
       this.setFocusMode(this.focusMode, false);
       this.setLabelsVisible(this.showLabels);
+      this.setCameraPreset(this.focusMode);
     }
   }
 
   _initSunAndMoon() {
-    // Sun
+    // Sun (separate sunVisual so scaling sphere never scales sunLabel)
     this.sunGroup = new THREE.Group();
     this.scene.add(this.sunGroup);
+    this.sunVisual = new THREE.Group();
+    this.sunGroup.add(this.sunVisual);
 
     const sunGeo = new THREE.SphereGeometry(0.72, 36, 28);
     const sunMat = new THREE.MeshBasicMaterial({ color: 0xffd269 });
     this.sunMesh = new THREE.Mesh(sunGeo, sunMat);
-    this.sunGroup.add(this.sunMesh);
+    this.sunVisual.add(this.sunMesh);
 
     const glowMat = new THREE.SpriteMaterial({
       map: createGlowTexture('rgba(255,245,195,1)', 'rgba(255,180,60,0.65)', 'rgba(255,120,0,0)'),
@@ -1425,7 +2049,7 @@ export class PlanetariumScene {
     });
     const sunGlow = new THREE.Sprite(glowMat);
     sunGlow.scale.set(2.9, 2.9, 1);
-    this.sunGroup.add(sunGlow);
+    this.sunVisual.add(sunGlow);
 
     this.sunLabel = createLabelSprite('sūryaḥ', {
       color: '#ffd269',
@@ -1456,9 +2080,11 @@ export class PlanetariumScene {
     );
     this.scene.add(this.sunRay);
 
-    // Moon
+    // Moon (separate moonVisual so scaling sphere never scales moonLabel)
     this.moonGroup = new THREE.Group();
     this.scene.add(this.moonGroup);
+    this.moonVisual = new THREE.Group();
+    this.moonGroup.add(this.moonVisual);
 
     const moonGeo = new THREE.SphereGeometry(0.22, 32, 24);
     const moonMat = new THREE.MeshStandardMaterial({
@@ -1467,7 +2093,7 @@ export class PlanetariumScene {
       metalness: 0.0,
     });
     this.moonMesh = new THREE.Mesh(moonGeo, moonMat);
-    this.moonGroup.add(this.moonMesh);
+    this.moonVisual.add(this.moonMesh);
 
     this.moonLabel = createLabelSprite('candraḥ', {
       color: '#dbeaff',
@@ -1741,6 +2367,35 @@ export class PlanetariumScene {
         updateLabelSprite(item.label, txt, undefined, sc);
       });
     }
+    if (this.horizonCardinalLabels) {
+      this.horizonCardinalLabels.forEach((c) => {
+        updateLabelSprite(c.sprite, isDeva ? c.deva : c.iast, undefined, sc);
+      });
+    }
+    if (this.horizonZenithLabel) {
+      updateLabelSprite(this.horizonZenithLabel, isDeva ? 'Zenith • खमध्यम्' : 'Zenith • khamadhyam', undefined, sc);
+    }
+    if (this.horizonNakLabels) {
+      this.horizonNakLabels.forEach((item) => {
+        updateLabelSprite(item.sprite, isDeva ? item.nak.deva : item.nak.name, undefined, sc);
+      });
+    }
+    if (this.horizonRashiLabels) {
+      this.horizonRashiLabels.forEach((item) => {
+        updateLabelSprite(item.sprite, isDeva ? item.rashi.deva : item.rashi.name, undefined, sc);
+      });
+    }
+    if (this.horizonRahu) {
+      updateLabelSprite(this.horizonRahu.label, isDeva ? 'राहुः ☊' : 'rāhuḥ ☊', undefined, sc);
+    }
+    if (this.horizonKetu) {
+      updateLabelSprite(this.horizonKetu.label, isDeva ? 'केतुः ☋' : 'ketuḥ ☋', undefined, sc);
+    }
+    if (this.horizonCelEqLabel) {
+      updateLabelSprite(this.horizonCelEqLabel, isDeva ? 'नाडीवृत्तम्' : 'nāḍīvṛttam', undefined, sc);
+    }
+    this.lastPoleHemi = null;
+    this.lastLagnaLabelTxt = '';
   }
 
   setLabelScale(scale) {
@@ -1756,7 +2411,22 @@ export class PlanetariumScene {
       this.vernalLabel,
       this.siderealZeroLabel,
       this.activeYogataraLabel,
+      this.horizonZenithLabel,
+      this.horizonLagnaLabel,
+      this.horizonPoleLabel,
+      this.horizonCelEqLabel,
     ].forEach((s) => s && applyLabelSpriteScale(s, sc));
+    if (this.horizonCardinalLabels) {
+      this.horizonCardinalLabels.forEach((c) => applyLabelSpriteScale(c.sprite, sc));
+    }
+    if (this.horizonNakLabels) {
+      this.horizonNakLabels.forEach((item) => applyLabelSpriteScale(item.sprite, sc));
+    }
+    if (this.horizonRashiLabels) {
+      this.horizonRashiLabels.forEach((item) => applyLabelSpriteScale(item.sprite, sc));
+    }
+    if (this.horizonRahu) applyLabelSpriteScale(this.horizonRahu.label, sc);
+    if (this.horizonKetu) applyLabelSpriteScale(this.horizonKetu.label, sc);
     if (this.planetItems) {
       this.planetItems.forEach((item) => applyLabelSpriteScale(item.label, sc));
     }
@@ -1766,46 +2436,64 @@ export class PlanetariumScene {
 
   setLabelsVisible(visible) {
     this.showLabels = visible;
+    const isGeo = this.frameMode === 'geocentric';
     const isHelio = this.frameMode === 'heliocentric';
-    this.rahuLabel.visible = visible && this.showNodes && !isHelio;
-    this.ketuLabel.visible = visible && this.showNodes && !isHelio;
-    if (this.sunLabel) this.sunLabel.visible = visible && (isHelio || this.showNavagrahas);
-    if (this.moonLabel) this.moonLabel.visible = visible && (isHelio || this.showNavagrahas);
-    if (this.earthLabel) this.earthLabel.visible = visible && (isHelio || this.showNavagrahas);
-    this.vernalLabel.visible = visible;
-    this.siderealZeroLabel.visible = visible;
-    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras && !isHelio;
+    const isSky = this.frameMode === 'horizon';
+    this.rahuLabel.visible = visible && this.showNodes && isGeo;
+    this.ketuLabel.visible = visible && this.showNodes && isGeo;
+    if (this.sunLabel) this.sunLabel.visible = visible && (isHelio || isSky || this.showNavagrahas);
+    if (this.moonLabel) this.moonLabel.visible = visible && (isHelio || isSky || this.showNavagrahas);
+    if (this.earthLabel) this.earthLabel.visible = visible && !isSky && (isHelio || this.showNavagrahas);
+    this.vernalLabel.visible = visible && !isSky;
+    this.siderealZeroLabel.visible = visible && !isSky;
+    if (this.activeYogataraLabel) this.activeYogataraLabel.visible = visible && this.showNakshatras && isGeo;
+    if (this.horizonZenithLabel) this.horizonZenithLabel.visible = visible;
+    if (this.horizonLagnaLabel) this.horizonLagnaLabel.visible = visible;
+    if (this.horizonPoleLabel) this.horizonPoleLabel.visible = visible;
+    if (this.horizonCelEqLabel) this.horizonCelEqLabel.visible = visible;
+    if (this.horizonCardinalLabels) {
+      this.horizonCardinalLabels.forEach((c) => { c.sprite.visible = visible; });
+    }
+    if (this.horizonNakLabelGroup) {
+      this.horizonNakLabelGroup.visible = visible && this.showNakshatras;
+    }
+    if (this.horizonRashiLabelGroup) {
+      this.horizonRashiLabelGroup.visible = visible && this.showRashis;
+    }
+    if (this.horizonRahu) this.horizonRahu.label.visible = visible;
+    if (this.horizonKetu) this.horizonKetu.label.visible = visible;
     if (this.planetItems) {
       this.planetItems.forEach((item) => { item.label.visible = visible; });
     }
-    this.rashiLabels.forEach((l) => { l.visible = visible && this.showRashis && !isHelio; });
-    this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras && !isHelio; });
+    this.rashiLabels.forEach((l) => { l.visible = visible && this.showRashis && isGeo; });
+    this.nakLabels.forEach((l) => { l.visible = visible && this.showNakshatras && isGeo; });
   }
 
   setFocusMode(mode, animateCamera = true) {
     this.focusMode = mode;
-    const isHelio = this.frameMode === 'heliocentric';
+    const isGeo = this.frameMode === 'geocentric';
 
-    // Visibility tuning per concept mode (geocentric overlays stay hidden in heliocentric frame)
-    this.tithiWedgeGroup.visible = !isHelio && (mode === 'tithi' || mode === 'overview');
+    // Visibility tuning per concept mode (geocentric overlays stay hidden in heliocentric & horizon frames)
+    this.tithiWedgeGroup.visible = isGeo && (mode === 'tithi' || mode === 'overview');
     this.tithiWedgeMesh.material.opacity = mode === 'tithi' ? 0.30 : 0.13;
-    this.tithiTicksLines.visible = !isHelio && (mode === 'tithi');
+    this.tithiTicksLines.visible = isGeo && (mode === 'tithi');
 
-    this.yogaGroup.visible = !isHelio && (mode === 'yoga');
-    this.nakProjRay.visible = !isHelio && this.showNakshatras && (mode === 'nakshatra' || mode === 'overview');
-    this.rashiProjRay.visible = !isHelio && this.showRashis && (mode === 'nakshatra');
-    this.lunarPlaneDisk.visible = !isHelio && this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
+    this.yogaGroup.visible = isGeo && (mode === 'yoga');
+    this.nakProjRay.visible = isGeo && this.showNakshatras && (mode === 'nakshatra' || mode === 'overview');
+    this.rashiProjRay.visible = isGeo && this.showRashis && (mode === 'nakshatra');
+    this.lunarPlaneDisk.visible = isGeo && this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
     this.lunarPlaneMat.opacity = mode === 'nodes' ? 0.24 : 0.10;
     this.eclipticDiskMat.opacity = mode === 'nodes' ? 0.15 : 0.08;
 
     if (animateCamera) {
-      this.setCameraPreset(mode);
+      this.setCameraPreset(this.frameMode === 'horizon' ? 'horizon' : mode);
     }
   }
 
   setCameraPreset(preset) {
     const presets = {
       overview:  { pos: [0.0, 9.6, 12.6],  target: [0, 0, 0] },
+      horizon:   { pos: [0.0, 7.0, 15.8],  target: [0, 2.2, 0] },
       top:       { pos: [0.0, 17.5, 0.01], target: [0, 0, 0] },
       tithi:     { pos: [0.0, 12.8, 4.8],  target: [0, 0, 0] },
       nakshatra: { pos: [0.0, 15.8, 6.2],  target: [0, 0, 0] },
@@ -1825,8 +2513,24 @@ export class PlanetariumScene {
   updateFromSnapshot(snap, engine) {
     const scale = this.inclinationScale;
 
+    const isHelio = this.frameMode === 'heliocentric' && Boolean(snap.heliocentric);
+    const isSky = this.frameMode === 'horizon' && Boolean(snap.horizon);
+
     // 1. Earth obliquity, sidereal spin (GAST), observer pin & SPICE-aligned Hipparcos starfield
-    if (this.stars && (this.lastStarfieldEt === null || Math.abs(snap.et - this.lastStarfieldEt) > 86400)) {
+    if (isSky) {
+      const Re = snap.horizon.R_j2000ToEnu;
+      // Map ENU [E, N, U] -> Three.js [E, U, -N] (det = +1 proper 3D rotation)
+      const m4Enu = new THREE.Matrix4().set(
+         Re[0][0],  Re[0][1],  Re[0][2], 0,
+         Re[2][0],  Re[2][1],  Re[2][2], 0,
+        -Re[1][0], -Re[1][1], -Re[1][2], 0,
+        0, 0, 0, 1
+      );
+      if (this.stars) this.stars.quaternion.setFromRotationMatrix(m4Enu);
+      if (this.horizonYogataraGroup) this.horizonYogataraGroup.quaternion.setFromRotationMatrix(m4Enu);
+      if (this.horizonAsterismGroup) this.horizonAsterismGroup.quaternion.setFromRotationMatrix(m4Enu);
+      this.lastStarfieldEt = null;
+    } else if (this.stars && (this.lastStarfieldEt === null || Math.abs(snap.et - this.lastStarfieldEt) > 86400)) {
       const R = pxform('J2000', 'TRUE_ECLIPTIC_OF_DATE', snap.et, null, snap.eop);
       if (R) {
         // Compose eclUnitToThree ([ex, ey, ez] -> [ex, ez, -ey]) with R_(J2000 -> TRUE_ECLIPTIC_OF_DATE)
@@ -1856,16 +2560,418 @@ export class PlanetariumScene {
     const up = pinPos.clone().normalize();
     this.observerPinGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
 
-    const isHelio = this.frameMode === 'heliocentric' && Boolean(snap.heliocentric);
     let earthHelioPos = null;
     const sunPos = eclUnitToThree(snap.sun.unitEcl, R_SUN, 1.0);
     const moonPos = eclUnitToThree(snap.moon.unitEcl, R_MOON, scale);
     const moonProj = new THREE.Vector3(moonPos.x, 0, moonPos.z);
 
-    if (isHelio) {
+    if (isSky) {
+      // Local Horizon / Sky Dome (kṣitijamaṇḍalam)
+      const h = snap.horizon;
+      const enuToThree = (enu, r) => new THREE.Vector3(enu[0] * r, enu[2] * r, -enu[1] * r);
+
+      // Sun & Moon on the INNER local sky dome (clear depth separation from outer star dome)
+      const sunDome = enuToThree(h.sun.enu, R_DOME_INNER);
+      const sunAbove = h.sun.altDeg > -0.5;
+      const sunSc = sunAbove ? 0.56 : 0.34;
+      this.sunGroup.position.copy(sunDome);
+      this.sunVisual.scale.setScalar(sunSc);
+      if (this.sunLabel) {
+        this.sunLabel.position.set(0, 0.72 * sunSc + 0.36, 0);
+        this.sunLabel.visible = this.showLabels;
+        this.sunLabel.material.opacity = sunAbove ? 1.0 : 0.48;
+      }
+      this.sunLight.position.copy(sunDome).multiplyScalar(2.5);
+      this.rimLight.position.set(0, 8, 0);
+      if (h.sun.altDeg > 0.5) {
+        const sunFoot = new THREE.Vector3(sunDome.x, 0.014, sunDome.z);
+        this.horizonSunDrop.geometry.setFromPoints([sunDome, sunFoot]);
+        this.horizonSunDrop.computeLineDistances();
+        this.horizonSunDrop.visible = true;
+        this.horizonSunFoot.position.copy(sunFoot);
+        this.horizonSunFoot.visible = true;
+      } else {
+        this.horizonSunDrop.visible = false;
+        this.horizonSunFoot.visible = false;
+      }
+
+      const moonDome = enuToThree(h.moon.enu, R_DOME_INNER - 0.08);
+      const moonAbove = h.moon.altDeg > -0.5;
+      const moonSc = moonAbove ? 1.05 : 0.65;
+      this.moonGroup.position.copy(moonDome);
+      this.moonVisual.scale.setScalar(moonSc);
+      if (this.moonLabel) {
+        this.moonLabel.position.set(0, 0.22 * moonSc + 0.36, 0);
+        this.moonLabel.visible = this.showLabels;
+        this.moonLabel.material.opacity = moonAbove ? 1.0 : 0.48;
+      }
+      if (h.moon.altDeg > 0.5) {
+        const moonFoot = new THREE.Vector3(moonDome.x, 0.014, moonDome.z);
+        this.horizonMoonDrop.geometry.setFromPoints([moonDome, moonFoot]);
+        this.horizonMoonDrop.computeLineDistances();
+        this.horizonMoonDrop.visible = true;
+        this.horizonMoonFoot.position.copy(moonFoot);
+        this.horizonMoonFoot.visible = true;
+      } else {
+        this.horizonMoonDrop.visible = false;
+        this.horizonMoonFoot.visible = false;
+      }
+
+      // Moving Ecliptic Arc (krāntivṛttam) on the INNER dome alongside navagrahāḥ
+      const Rec = h.R_eclToEnu;
+      const eclPosAttr = this.horizonEclLine.geometry.attributes.position;
+      const eclColAttr = this.horizonEclLine.geometry.attributes.color;
+      const segs = 144;
+      const R_ECL_DOME = R_DOME_INNER + 0.08;
+      for (let i = 0; i <= segs; i++) {
+        const th = (i / segs) * Math.PI * 2;
+        const cx = Math.cos(th), sy = Math.sin(th);
+        const eE = Rec[0][0] * cx + Rec[0][1] * sy;
+        const eN = Rec[1][0] * cx + Rec[1][1] * sy;
+        const eU = Rec[2][0] * cx + Rec[2][1] * sy;
+        eclPosAttr.setXYZ(i, eE * R_ECL_DOME, eU * R_ECL_DOME, -eN * R_ECL_DOME);
+        if (eU >= 0) {
+          eclColAttr.setXYZ(i, 0.96, 0.73, 0.30); // Bright gold above horizon
+        } else {
+          eclColAttr.setXYZ(i, 0.22, 0.17, 0.08); // Dim gold below horizon
+        }
+      }
+      eclPosAttr.needsUpdate = true;
+      eclColAttr.needsUpdate = true;
+
+      // 12 Sidereal rāśiḥ 30° extent arcs & perpendicular boundary ticks on the OUTER dome (R_DOME, passing through lagnam)
+      if (this.horizonRashiOuterGroup) this.horizonRashiOuterGroup.visible = this.showRashis;
+      const showSkyRashis = this.showLabels && this.showRashis;
+      if (this.horizonRashiLabelGroup) this.horizonRashiLabelGroup.visible = showSkyRashis;
+      const lagnaIdx = h.lagnam.rashi.index;
+      const isDevaSky = this.scriptMode === 'deva';
+      const R_RASHI_DOME = R_DOME;
+      // Ecliptic north pole in Three.js coords (E, U, -N): perpendicular to every point along the ecliptic
+      const pTx = Rec[0][2], pTy = Rec[2][2], pTz = -Rec[1][2];
+      const arcPos = this.horizonRashiArcs.geometry.attributes.position;
+      const arcCol = this.horizonRashiArcs.geometry.attributes.color;
+      const bTickPos = this.horizonRashiBoundaryTicks.geometry.attributes.position;
+      const bTickCol = this.horizonRashiBoundaryTicks.geometry.attributes.color;
+      const subSegs = 10;
+      const gapDeg = 0.55;
+      let aVert = 0;
+
+      // Update active rising lagnam rāśiḥ label style (bright teal + boosted scale) whenever lagnam changes sign
+      if (this.horizonRashiLabels && this.lastHorizonLagnaIdx !== lagnaIdx) {
+        const applyRashiLblStyle = (idx, active) => {
+          const item = this.horizonRashiLabels[idx];
+          if (!item) return;
+          item.sprite.userData.labelOpts.color = active ? '#7affea' : 'rgba(255, 214, 112, 0.88)';
+          item.sprite.userData.baseScale = active ? 0.96 : 0.78;
+          updateLabelSprite(item.sprite, isDevaSky ? item.rashi.deva : item.rashi.name, undefined, this.labelScale);
+        };
+        if (this.lastHorizonLagnaIdx >= 0) applyRashiLblStyle(this.lastHorizonLagnaIdx, false);
+        applyRashiLblStyle(lagnaIdx, true);
+        this.lastHorizonLagnaIdx = lagnaIdx;
+      }
+
+      for (let r = 0; r < 12; r++) {
+        // Perpendicular boundary tick at start of rāśiḥ r
+        const bTh = (snap.ayanamsaDeg + r * 30) * DEG2RAD;
+        const bCx = Math.cos(bTh), bSy = Math.sin(bTh);
+        const bE = Rec[0][0] * bCx + Rec[0][1] * bSy;
+        const bN = Rec[1][0] * bCx + Rec[1][1] * bSy;
+        const bU = Rec[2][0] * bCx + Rec[2][1] * bSy;
+        const bx = bE * R_RASHI_DOME, by = bU * R_RASHI_DOME, bz = -bN * R_RASHI_DOME;
+        const isLagnaEdge = (r === lagnaIdx || r === (lagnaIdx + 1) % 12);
+        const tickHalf = isLagnaEdge ? 0.34 : 0.24;
+        bTickPos.setXYZ(r * 2,     bx - pTx * tickHalf, by - pTy * tickHalf, bz - pTz * tickHalf);
+        bTickPos.setXYZ(r * 2 + 1, bx + pTx * tickHalf, by + pTy * tickHalf, bz + pTz * tickHalf);
+        let tr, tg, tb;
+        if (isLagnaEdge) {
+          tr = bU >= -0.05 ? 0.44 : 0.20;
+          tg = bU >= -0.05 ? 1.00 : 0.60;
+          tb = bU >= -0.05 ? 0.88 : 0.50;
+        } else if (bU >= 0) {
+          tr = 0.96; tg = 0.78; tb = 0.38;
+        } else {
+          tr = 0.30; tg = 0.23; tb = 0.11;
+        }
+        bTickCol.setXYZ(r * 2, tr, tg, tb);
+        bTickCol.setXYZ(r * 2 + 1, tr, tg, tb);
+
+        // 30° extent arc along R_DOME for rāśiḥ r (active rising lagnam rāśiḥ highlighted in bright teal!)
+        const isLagnaSign = r === lagnaIdx;
+        const isEven = (r % 2) === 0;
+        const startDeg = snap.ayanamsaDeg + r * 30 + gapDeg;
+        const spanDeg = 30 - gapDeg * 2;
+        for (let s = 0; s < subSegs; s++) {
+          const t0 = (startDeg + (s / subSegs) * spanDeg) * DEG2RAD;
+          const t1 = (startDeg + ((s + 1) / subSegs) * spanDeg) * DEG2RAD;
+          const c0 = Math.cos(t0), s0 = Math.sin(t0);
+          const c1 = Math.cos(t1), s1 = Math.sin(t1);
+          const e0E = Rec[0][0] * c0 + Rec[0][1] * s0;
+          const e0N = Rec[1][0] * c0 + Rec[1][1] * s0;
+          const e0U = Rec[2][0] * c0 + Rec[2][1] * s0;
+          const e1E = Rec[0][0] * c1 + Rec[0][1] * s1;
+          const e1N = Rec[1][0] * c1 + Rec[1][1] * s1;
+          const e1U = Rec[2][0] * c1 + Rec[2][1] * s1;
+          arcPos.setXYZ(aVert,     e0E * R_RASHI_DOME, e0U * R_RASHI_DOME, -e0N * R_RASHI_DOME);
+          arcPos.setXYZ(aVert + 1, e1E * R_RASHI_DOME, e1U * R_RASHI_DOME, -e1N * R_RASHI_DOME);
+
+          const setArcColor = (vIdx, uVal) => {
+            if (isLagnaSign) {
+              if (uVal >= 0) arcCol.setXYZ(vIdx, 0.42, 1.00, 0.88);
+              else           arcCol.setXYZ(vIdx, 0.18, 0.56, 0.48);
+            } else if (isEven) {
+              if (uVal >= 0) arcCol.setXYZ(vIdx, 0.94, 0.76, 0.36);
+              else           arcCol.setXYZ(vIdx, 0.26, 0.20, 0.09);
+            } else {
+              if (uVal >= 0) arcCol.setXYZ(vIdx, 0.68, 0.50, 0.22);
+              else           arcCol.setXYZ(vIdx, 0.18, 0.13, 0.06);
+            }
+          };
+          setArcColor(aVert, e0U);
+          setArcColor(aVert + 1, e1U);
+          aVert += 2;
+        }
+
+        if (this.horizonRashiLabels && this.horizonRashiLabels[r]) {
+          const midTh = (snap.ayanamsaDeg + r * 30 + 15) * DEG2RAD;
+          const mCx = Math.cos(midTh), mSy = Math.sin(midTh);
+          const mE = Rec[0][0] * mCx + Rec[0][1] * mSy;
+          const mN = Rec[1][0] * mCx + Rec[1][1] * mSy;
+          const mU = Rec[2][0] * mCx + Rec[2][1] * mSy;
+          const sp = this.horizonRashiLabels[r].sprite;
+          if (showSkyRashis) {
+            const lblOff = isLagnaSign ? 0.62 : 0.56;
+            sp.position.set(
+              mE * R_RASHI_DOME - pTx * lblOff,
+              mU * R_RASHI_DOME - pTy * lblOff,
+              -mN * R_RASHI_DOME - pTz * lblOff
+            );
+            sp.visible = true;
+            sp.material.opacity = isLagnaSign ? 1.0 : (mU >= 0 ? 1.0 : 0.44);
+          } else {
+            sp.visible = false;
+          }
+        }
+      }
+      arcPos.needsUpdate = true;
+      arcCol.needsUpdate = true;
+      bTickPos.needsUpdate = true;
+      bTickCol.needsUpdate = true;
+
+      // Update luminous teal ribbon highlighting the active rising lagnam 30° extent arc
+      if (this.horizonLagnaArcRibbon) {
+        const ribPos = this.horizonLagnaArcRibbon.geometry.attributes.position;
+        const ribCol = this.horizonLagnaArcRibbon.geometry.attributes.color;
+        const ribSegs = 16;
+        const ribHalf = 0.065;
+        const startDegL = snap.ayanamsaDeg + lagnaIdx * 30 + gapDeg;
+        const spanDegL = 30 - gapDeg * 2;
+        let rv = 0;
+        for (let s = 0; s < ribSegs; s++) {
+          const t0 = (startDegL + (s / ribSegs) * spanDegL) * DEG2RAD;
+          const t1 = (startDegL + ((s + 1) / ribSegs) * spanDegL) * DEG2RAD;
+          const c0 = Math.cos(t0), s0 = Math.sin(t0);
+          const c1 = Math.cos(t1), s1 = Math.sin(t1);
+          const x0 = (Rec[0][0] * c0 + Rec[0][1] * s0) * R_RASHI_DOME;
+          const y0 = (Rec[2][0] * c0 + Rec[2][1] * s0) * R_RASHI_DOME;
+          const z0 = -(Rec[1][0] * c0 + Rec[1][1] * s0) * R_RASHI_DOME;
+          const x1 = (Rec[0][0] * c1 + Rec[0][1] * s1) * R_RASHI_DOME;
+          const y1 = (Rec[2][0] * c1 + Rec[2][1] * s1) * R_RASHI_DOME;
+          const z1 = -(Rec[1][0] * c1 + Rec[1][1] * s1) * R_RASHI_DOME;
+          const a0x = x0 - pTx * ribHalf, a0y = y0 - pTy * ribHalf, a0z = z0 - pTz * ribHalf;
+          const b0x = x0 + pTx * ribHalf, b0y = y0 + pTy * ribHalf, b0z = z0 + pTz * ribHalf;
+          const a1x = x1 - pTx * ribHalf, a1y = y1 - pTy * ribHalf, a1z = z1 - pTz * ribHalf;
+          const b1x = x1 + pTx * ribHalf, b1y = y1 + pTy * ribHalf, b1z = z1 + pTz * ribHalf;
+
+          ribPos.setXYZ(rv,     a0x, a0y, a0z);
+          ribPos.setXYZ(rv + 1, b0x, b0y, b0z);
+          ribPos.setXYZ(rv + 2, b1x, b1y, b1z);
+          ribPos.setXYZ(rv + 3, a0x, a0y, a0z);
+          ribPos.setXYZ(rv + 4, b1x, b1y, b1z);
+          ribPos.setXYZ(rv + 5, a1x, a1y, a1z);
+
+          const above0 = y0 >= 0;
+          const above1 = y1 >= 0;
+          const cr0 = above0 ? 0.30 : 0.12, cg0 = above0 ? 0.96 : 0.44, cb0 = above0 ? 0.80 : 0.38;
+          const cr1 = above1 ? 0.30 : 0.12, cg1 = above1 ? 0.96 : 0.44, cb1 = above1 ? 0.80 : 0.38;
+          ribCol.setXYZ(rv,     cr0, cg0, cb0);
+          ribCol.setXYZ(rv + 1, cr0, cg0, cb0);
+          ribCol.setXYZ(rv + 2, cr1, cg1, cb1);
+          ribCol.setXYZ(rv + 3, cr0, cg0, cb0);
+          ribCol.setXYZ(rv + 4, cr1, cg1, cb1);
+          ribCol.setXYZ(rv + 5, cr1, cg1, cb1);
+          rv += 6;
+        }
+        ribPos.needsUpdate = true;
+        ribCol.needsUpdate = true;
+      }
+
+      // Sky Dome rāhuḥ ☊ & ketuḥ ☋ mathematical node crosshairs on the INNER dome
+      if (this.horizonNodesGroup) {
+        this.horizonNodesGroup.visible = this.showNodes;
+        const upVec = new THREE.Vector3(0, 1, 0);
+        const updateSkyNode = (nodeObj, nodeHor) => {
+          if (!nodeObj || !nodeHor) return;
+          const p = enuToThree(nodeHor.enu, R_DOME_INNER + 0.04);
+          const above = nodeHor.altDeg > -0.5;
+          nodeObj.group.position.copy(p);
+          if (nodeObj.reticle) {
+            nodeObj.reticle.quaternion.setFromUnitVectors(upVec, p.clone().normalize());
+          }
+          if (nodeObj.armMat) nodeObj.armMat.opacity = above ? 0.95 : 0.38;
+          if (nodeObj.coreMat) nodeObj.coreMat.opacity = above ? 0.95 : 0.38;
+          nodeObj.label.visible = this.showLabels;
+          nodeObj.label.material.opacity = above ? 1.0 : 0.48;
+          if (nodeHor.altDeg > 0.5) {
+            const nodeFoot = new THREE.Vector3(p.x, 0.014, p.z);
+            nodeObj.drop.geometry.setFromPoints([p, nodeFoot]);
+            nodeObj.drop.computeLineDistances();
+            nodeObj.drop.visible = true;
+            nodeObj.foot.position.copy(nodeFoot);
+            nodeObj.foot.visible = true;
+          } else {
+            nodeObj.drop.visible = false;
+            nodeObj.foot.visible = false;
+          }
+        };
+        updateSkyNode(this.horizonRahu, h.rahu);
+        updateSkyNode(this.horizonKetu, h.ketu);
+      }
+
+      // Rising Eastern Horizon lagnam ascendant reticle & label on the outer horizon ring (R_DOME) + spoke to inner ecliptic
+      const lagnaInner = enuToThree(h.lagnam.enu, R_DOME_INNER + 0.08);
+      lagnaInner.y = 0.03;
+      const lagnaPos = enuToThree(h.lagnam.enu, R_DOME);
+      lagnaPos.y = 0.04;
+      this.horizonLagnaGroup.position.copy(lagnaPos);
+      if (this.horizonLagnaReticle) {
+        this.horizonLagnaReticle.rotation.y = Math.atan2(lagnaPos.x, lagnaPos.z);
+      }
+      if (this.horizonLagnaSpoke) {
+        this.horizonLagnaSpoke.geometry.setFromPoints([lagnaInner, lagnaPos]);
+        this.horizonLagnaSpoke.computeLineDistances();
+      }
+      const isDeva = this.scriptMode === 'deva';
+      const lagnaLbl = `${isDeva ? 'लग्नम्' : 'lagnam'} — ${isDeva ? h.lagnam.rashi.deva : h.lagnam.rashi.name} ${Math.floor(h.lagnam.rashiDeg)}°`;
+      if (this.lastLagnaLabelTxt !== lagnaLbl) {
+        updateLabelSprite(this.horizonLagnaLabel, lagnaLbl, undefined, this.labelScale);
+        this.lastLagnaLabelTxt = lagnaLbl;
+      }
+      this.horizonLagnaLabel.visible = this.showLabels;
+
+      // Update borderless cyan labels for nakṣatrāṇi currently above the local horizon (outer star dome)
+      if (this.horizonNakLabels) {
+        const ReH = h.R_j2000ToEnu;
+        const R_NL = R_DOME - 0.14;
+        const showSkyNaks = this.showLabels && this.showNakshatras;
+        this.horizonNakLabelGroup.visible = showSkyNaks;
+        if (showSkyNaks) {
+          this.horizonNakLabels.forEach((item) => {
+            const [ux, uy, uz] = item.uJ2000;
+            const eE = ReH[0][0] * ux + ReH[0][1] * uy + ReH[0][2] * uz;
+            const eN = ReH[1][0] * ux + ReH[1][1] * uy + ReH[1][2] * uz;
+            const eU = ReH[2][0] * ux + ReH[2][1] * uy + ReH[2][2] * uz;
+            item.sprite.position.set(eE * R_NL, eU * R_NL + 0.34, -eN * R_NL);
+            item.sprite.visible = true;
+            item.sprite.material.opacity = eU >= 0 ? 1.0 : 0.38;
+          });
+        }
+      }
+
+      // 7. Celestial Pole (dhruvaḥ) & Celestial Equator (nāḍīvṛttam) from observer latitude φ
+      const obsLatRad = obs.lat * DEG2RAD;
+      const sinPhi = Math.sin(obsLatRad);
+      const cosPhi = Math.cos(obsLatRad);
+      if (this.horizonPoleEqGroup) {
+        this.horizonPoleEqGroup.visible = this.showCelestialEquator;
+        if (this.showCelestialEquator) {
+          const isSouth = obs.lat < 0;
+          const hemiSign = isSouth ? -1 : 1;
+          const pE = 0;
+          const pN = hemiSign * cosPhi;
+          const pU = hemiSign * sinPhi; // >= 0 for visible pole
+          const poleVec = new THREE.Vector3(pE * R_DOME, pU * R_DOME, -pN * R_DOME);
+          this.horizonPoleMarker.position.copy(poleVec);
+          this.horizonPoleMarker.lookAt(0, 0, 0);
+          this.horizonPoleAxis.geometry.setFromPoints([new THREE.Vector3(0, 0.02, 0), poleVec]);
+          this.horizonPoleAxis.computeLineDistances();
+
+          const poleKey = `${isSouth ? 'S' : 'N'}-${isDeva ? 'd' : 'i'}`;
+          if (this.lastPoleHemi !== poleKey) {
+            const poleTxt = isSouth
+              ? (isDeva ? 'दक्षिणध्रुवः • S Pole' : 'dakṣiṇadhruvaḥ • S Pole')
+              : (isDeva ? 'ध्रुवः • N Pole' : 'dhruvaḥ • N Pole');
+            updateLabelSprite(this.horizonPoleLabel, poleTxt, undefined, this.labelScale);
+            this.lastPoleHemi = poleKey;
+          }
+          this.horizonPoleLabel.position.copy(poleVec).add(new THREE.Vector3(0, 0.56, 0));
+          this.horizonPoleLabel.visible = this.showLabels;
+
+          // Celestial Equator (nāḍīvṛttam): δ = 0, E = -sin H, N = -sinφ cos H, U = cosφ cos H
+          const eqPos = this.horizonCelEqLine.geometry.attributes.position;
+          const eqCol = this.horizonCelEqLine.geometry.attributes.color;
+          const eqSegs = 128;
+          const R_EQ = R_DOME - 0.05;
+          for (let i = 0; i <= eqSegs; i++) {
+            const H = (i / eqSegs) * Math.PI * 2;
+            const cH = Math.cos(H), sH = Math.sin(H);
+            const eE = -sH;
+            const eN = -sinPhi * cH;
+            const eU = cosPhi * cH;
+            eqPos.setXYZ(i, eE * R_EQ, eU * R_EQ, -eN * R_EQ);
+            if (eU >= 0) eqCol.setXYZ(i, 0.58, 0.68, 0.98);
+            else         eqCol.setXYZ(i, 0.16, 0.20, 0.34);
+          }
+          eqPos.needsUpdate = true;
+          eqCol.needsUpdate = true;
+          this.horizonCelEqLine.computeLineDistances();
+
+          // Place nāḍīvṛttam label cleanly at upper meridian culmination (H = 0)
+          const eqTopY = cosPhi * R_EQ;
+          const eqTopZ = sinPhi * R_EQ; // -N where N = -sinPhi
+          this.horizonCelEqLabel.position.set(0, eqTopY + 0.40, eqTopZ);
+          this.horizonCelEqLabel.visible = this.showLabels;
+        }
+      }
+
+      // 8. Subtle Day / Twilight (sandhyā) / Night atmospheric dome color & gentle daytime star fade
+      if (this.horizonSkyShell && this.horizonSkyMat) {
+        this.horizonSkyShell.visible = this.showSkyGlow;
+        if (this.showSkyGlow) {
+          const sAlt = h.sun.altDeg;
+          const clamp01 = (x) => Math.max(0, Math.min(1, x));
+          const twi = clamp01(1 - Math.abs(sAlt + 1.5) / 14.0);
+          const day = clamp01((sAlt + 2.0) / 24.0);
+          const nightTwi = clamp01((sAlt + 18.0) / 18.0); // 0 at -18° -> 1 at 0°
+
+          const zenithCol = new THREE.Color(0x070c1a)
+            .lerp(new THREE.Color(0x16264c), nightTwi * 0.65)
+            .lerp(new THREE.Color(0x1e4e8a), day * 0.85);
+          const horizonCol = new THREE.Color(0x0b152a)
+            .lerp(new THREE.Color(0x213966), nightTwi * 0.68)
+            .lerp(new THREE.Color(0x3a72ad), day * 0.78);
+
+          this.horizonSkyMat.uniforms.uZenithColor.value.copy(zenithCol);
+          this.horizonSkyMat.uniforms.uHorizonColor.value.copy(horizonCol);
+          this.horizonSkyMat.uniforms.uOpacity.value = 0.04 + nightTwi * 0.14 + day * 0.18;
+
+          const bgCol = new THREE.Color(this.theme === 'light' ? 0x11192e : 0x070b16)
+            .lerp(new THREE.Color(0x101c38), twi * 0.55)
+            .lerp(new THREE.Color(0x132646), day * 0.68);
+          this.scene.background = bgCol;
+
+          if (this.starfieldMat) {
+            this.starfieldMat.uniforms.uGlobalAlpha.value = 1.0 - day * 0.64;
+          }
+        }
+      }
+    } else if (isHelio) {
       // Heliocentric (sūryakendrikam): Sun at origin (0,0,0), Earth orbits at R_EARTH_HELIO with Moon orbiting Earth
       this.sunGroup.position.set(0, 0, 0);
-      this.sunGroup.scale.setScalar(0.78);
+      this.sunVisual.scale.setScalar(0.78);
+      if (this.sunLabel) {
+        this.sunLabel.position.set(0, 0.72 * 0.78 + 0.36, 0);
+        this.sunLabel.material.opacity = 1.0;
+      }
       earthHelioPos = eclUnitToThree(snap.heliocentric.earth.unitEcl, R_EARTH_HELIO, 1.0);
       this.earthTiltGroup.position.copy(earthHelioPos);
       this.earthTiltGroup.scale.setScalar(0.62);
@@ -1875,7 +2981,11 @@ export class PlanetariumScene {
 
       const moonRel = eclUnitToThree(snap.moon.unitEcl, R_MOON_HELIO, Math.min(scale, 2.0));
       this.moonGroup.position.copy(earthHelioPos).add(moonRel);
-      this.moonGroup.scale.setScalar(0.68);
+      this.moonVisual.scale.setScalar(0.68);
+      if (this.moonLabel) {
+        this.moonLabel.position.set(0, 0.22 * 0.68 + 0.34, 0);
+        this.moonLabel.material.opacity = 1.0;
+      }
 
       // Orient compact lunar orbit ring around Earth to match instantaneous SPICE lunar plane
       const inclRadH = Math.min(Math.PI * 0.42, snap.nodes.inclinationDeg * DEG2RAD * Math.min(scale, 2.0));
@@ -2072,27 +3182,43 @@ export class PlanetariumScene {
       });
     }
 
-    // 6d. Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ) & Heliocentric Orbits
-    if ((isHelio || this.showNavagrahas) && this.planetItems && snap.planets && snap.planets.length) {
+    // 6d. Optional 5 Classical Planets (pañcatārāgrahāḥ -> full navagrahāḥ), Heliocentric Orbits, & Sky Dome
+    if ((isHelio || isSky || this.showNavagrahas) && this.planetItems && snap.planets && snap.planets.length) {
       const isDeva = this.scriptMode === 'deva';
-      const needTrail = !isHelio && (this.lastPlanetTrailEt === null || Math.abs(snap.et - this.lastPlanetTrailEt) > 86400 * 2);
+      const needTrail = !isHelio && !isSky && (this.lastPlanetTrailEt === null || Math.abs(snap.et - this.lastPlanetTrailEt) > 86400 * 2);
       const retroColor = new THREE.Color(0xff6b7a);
+      const horPlanetMap = (isSky && snap.horizon && snap.horizon.planets)
+        ? new Map(snap.horizon.planets.map((hp) => [hp.id, hp]))
+        : null;
 
       snap.planets.forEach((p) => {
         const item = this.planetItems.get(p.id);
         if (!item) return;
 
-        const useHelioVec = isHelio && p.helioUnitEcl;
-        const pos = useHelioVec
-          ? eclUnitToThree(p.helioUnitEcl, p.helioOrbitR, 1.0)
-          : eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
+        let pos;
+        let belowHorizon = false;
+        let showSkyDrop = false;
+        if (isSky && horPlanetMap && horPlanetMap.has(p.id)) {
+          const hp = horPlanetMap.get(p.id);
+          const R_PL = R_DOME_INNER - 0.06;
+          pos = new THREE.Vector3(hp.enu[0] * R_PL, hp.enu[2] * R_PL, -hp.enu[1] * R_PL);
+          belowHorizon = hp.altDeg < -0.5;
+          showSkyDrop = hp.altDeg > 0.5;
+        } else if (isHelio && p.helioUnitEcl) {
+          pos = eclUnitToThree(p.helioUnitEcl, p.helioOrbitR, 1.0);
+        } else {
+          pos = eclUnitToThree(p.unitEcl, p.orbitR, 1.0);
+        }
         item.bodyGroup.position.copy(pos);
         if (item.ringMesh && p.poleEcl) {
           const poleScene = new THREE.Vector3(p.poleEcl[0], p.poleEcl[2], -p.poleEcl[1]).normalize();
           item.ringMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), poleScene);
         }
         const foot = new THREE.Vector3(pos.x, 0.014, pos.z);
+        item.dropLine.visible = !isSky || showSkyDrop;
+        item.footDot.visible = !isSky || showSkyDrop;
         item.dropLine.geometry.setFromPoints([pos, foot]);
+        item.dropLine.computeLineDistances();
         item.footDot.position.copy(foot);
 
         // Tilt each planet's heliocentric orbit ring to its true SPICE osculating orbital plane (r x v)
@@ -2114,8 +3240,10 @@ export class PlanetariumScene {
           }
         }
 
-        // Dim glow slightly when combust (astaḥ) near the Sun; brighten slightly when retrograde
-        item.glow.material.opacity = p.isCombust ? 0.32 : (p.isRetrograde ? 0.85 : 0.62);
+        // Dim glow when below horizon in Sky mode or when combust (astaḥ) near the Sun
+        item.glow.material.opacity = (isSky && belowHorizon)
+          ? 0.14
+          : (p.isCombust ? 0.32 : (p.isRetrograde ? 0.85 : 0.62));
 
         if (item.lastRetro !== p.isRetrograde) {
           const base = isDeva ? p.deva : p.name;
@@ -2123,6 +3251,7 @@ export class PlanetariumScene {
           item.lastRetro = p.isRetrograde;
         }
         item.label.visible = this.showLabels;
+        item.label.material.opacity = (isSky && belowHorizon) ? 0.48 : 1.0;
 
         if (needTrail) {
           const trail = engine.samplePlanetTrail(p.target, snap.et, p.trailDays, 44);
@@ -2183,7 +3312,7 @@ export class PlanetariumScene {
     this.yogaLabel.position.copy(yogaOuter).add(new THREE.Vector3(0, 0.55, 0));
 
     // 10. Eclipse alignment indicator (geocentric mode only)
-    if (!isHelio && snap.nodes.eclipseStatus && snap.nodes.eclipseStatus.central) {
+    if (!isHelio && !isSky && snap.nodes.eclipseStatus && snap.nodes.eclipseStatus.central) {
       this.eclipseBeam.visible = true;
       if (snap.nodes.eclipseStatus.type === 'solar') {
         this.eclipseBeam.geometry.setFromPoints([sunPos, new THREE.Vector3(0, 0, 0)]);
@@ -2233,7 +3362,7 @@ export class PlanetariumScene {
   }
 
   _updateAyanamsaArc(ayanamsaDeg) {
-    if (ayanamsaDeg < 0.05 || this.frameMode === 'heliocentric') {
+    if (ayanamsaDeg < 0.05 || this.frameMode !== 'geocentric') {
       this.ayanamsaArcMesh.visible = false;
       return;
     }
