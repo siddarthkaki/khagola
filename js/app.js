@@ -25,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 const CONCEPT_TIPS = {
   overview: {
     badge: 'bhūkendrikam — Geocentric Frame',
-    body: 'Earth sits at the origin of a geocentric ecliptic reference frame with the Sun and Moon plotted along exact NASA SPICE direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
+    body: 'Earth sits at the origin of a geocentric ecliptic reference frame with the Sun and Moon plotted along true 3D direction vectors (not to scale). Drag to orbit; tap any pañcāṅgam card to isolate its geometry.',
   },
   tithi: {
     badge: 'tithiḥ (12°) & karaṇam (6°)',
@@ -49,11 +49,43 @@ const CONCEPT_TIPS = {
   },
   heliocentric: {
     badge: 'sūryakendrikam — Heliocentric Frame',
-    body: 'Sun sits at the center with Mercury, Venus, Earth + Moon, Mars, Jupiter, and Saturn on their tilted NASA SPICE orbits (not to scale). Dashed crimson lines link Earth to vakrī planets.',
+    body: 'Sun sits at the center with Mercury, Venus, Earth + Moon, Mars, Jupiter, and Saturn on their tilted orbital planes (not to scale). Dashed crimson lines link Earth to vakrī planets.',
+  },
+  'helio-overview': {
+    badge: 'sūryakendrikam — Heliocentric Frame',
+    body: 'Sun sits at the center with Mercury, Venus, Earth + Moon, Mars, Jupiter, and Saturn on their tilted orbital planes (not to scale). Dashed crimson lines link Earth to vakrī planets.',
+  },
+  'helio-vakri': {
+    badge: 'vakragatiḥ — Apparent Retrograde Motion',
+    body: 'Apparent westward motion arises from the changing geometry of Earth’s and a planet’s relative orbital motion — swinging the Earth-to-planet line of sight backward near inferior conjunction for inner planets (budhaḥ, śukraḥ) and near opposition for outer planets (maṅgalaḥ, bṛhaspatiḥ, śaniḥ). Dashed crimson lines mark each currently vakrī planet.',
+  },
+  'helio-seasons': {
+    badge: 'Seasons & Earth’s ~23.44° Axial Tilt',
+    body: 'Over each year, Earth’s spin axis maintains a nearly constant ~23.44° tilt (changing gradually via precession, nutation, and long-term obliquity cycles) — leaning away from the Sun at December Solstice (start of tropical uttarāyaṇam) and toward the Sun at June Solstice (start of dakṣiṇāyanam).',
   },
   horizon: {
     badge: 'kṣitijamaṇḍalam — Local Sky Dome',
-    body: 'Observer-centered horizon sky dome powered by NASA SPICE Earth orientation (ITRF93) and ESA Hipparcos stars. Gold arc marks the moving ecliptic (krāntivṛttam); teal marker on the eastern horizon marks the rising sidereal lagnam.',
+    body: 'Observer-centered local sky dome showing the sky overhead from your location. The inner dome holds the navagrahāḥ; the outer dome holds the 12 rāśayaḥ, 27 yogatārāḥ, background stars, and rising lagnam.',
+  },
+  'sky-overview': {
+    badge: 'kṣitijamaṇḍalam — Local Sky Dome',
+    body: 'Observer-centered local sky dome showing the sky overhead from your location. The inner dome holds the navagrahāḥ; the outer dome holds the 12 rāśayaḥ, 27 yogatārāḥ, background stars, and rising lagnam.',
+  },
+  'sky-lagnam': {
+    badge: 'lagnam — Rising Eastern rāśiḥ',
+    body: 'The teal reticle marks where the ecliptic (krāntivṛttam) pierces your Eastern horizon, highlighted with its full 30° rising rāśiḥ ribbon. Play at 1 hr / s to watch all 12 rāśayaḥ rise over one sidereal day.',
+  },
+  'sky-ayanam': {
+    badge: 'uttarāyaṇam & dakṣiṇāyanam — Solstice Horizon Swing',
+    body: 'Over each year, the Sun’s rising point marches north along the Eastern horizon from Dec Solstice to Jun Solstice (uttarāyaṇam ↑ N), then south back to Dec Solstice (dakṣiṇāyanam ↓ S). Press Play (☀ Sunrise Lock) or step ±1d!',
+  },
+  'sky-dhruva': {
+    badge: 'dhruvaḥ & Diurnal Sky Rotation',
+    body: 'The Celestial Pole (dhruvaḥ) sits fixed on the N–S meridian at an altitude equal to your latitude φ. Every star and planet spins daily around dhruvaḥ parallel to nāḍīvṛttam while the tilted ecliptic rocks ±23.44°.',
+  },
+  'sky-nakshatra': {
+    badge: 'nakṣatram & rāśiḥ — Outer Sky Dome',
+    body: 'All 12 sidereal 30° rāśiḥ extent arcs, 27 classical yogatārāḥ anchor stars (true sky positions and spectral colors), and Vedic nakṣatram star groups overhead, rotating with Earth’s sidereal spin.',
   },
 };
 
@@ -88,6 +120,18 @@ const DEFAULT_FRAME_SPEEDS = {
   horizon: 3600,       // 1 hr / s (diurnal sky rotation)
 };
 
+const DEFAULT_FRAME_FOCUS = {
+  geocentric: 'overview',
+  heliocentric: 'helio-overview',
+  horizon: 'sky-overview',
+};
+
+function frameForMode(mode) {
+  if (typeof mode === 'string' && mode.startsWith('helio-')) return 'heliocentric';
+  if (typeof mode === 'string' && mode.startsWith('sky-')) return 'horizon';
+  return 'geocentric';
+}
+
 const state = {
   spk: null,
   lsk: null,
@@ -105,8 +149,9 @@ const state = {
   sunriseLock: false,
   sunriseStepAccum: 0,
   frameSpeeds: { ...DEFAULT_FRAME_SPEEDS },
+  frameFocus: { ...DEFAULT_FRAME_FOCUS },
   focusMode: 'overview',
-  frameMode: 'geocentric', // 'geocentric' | 'heliocentric'
+  frameMode: 'geocentric', // 'geocentric' | 'heliocentric' | 'horizon'
   activeTab: 'panchanga',
   urlTabOverride: null,
   scriptMode: 'iast', // 'deva' | 'iast'
@@ -279,10 +324,24 @@ async function init() {
       syncMobileSheetLayout(false);
     }
     updateSpiceBadge();
+    // Ensure initial focusMode matches active reference frame
+    if (frameForMode(state.focusMode) !== state.frameMode) {
+      state.focusMode = DEFAULT_FRAME_FOCUS[state.frameMode];
+    }
+    state.frameFocus[state.frameMode] = state.focusMode;
     setFocusMode(state.focusMode, false);
-    const initialTab = state.urlTabOverride || (state.focusMode === 'nodes' ? 'navagrahas' : 'panchanga');
+    const defaultTabForFrame = state.frameMode === 'heliocentric'
+      ? 'navagrahas'
+      : (state.focusMode === 'nodes' ? 'navagrahas' : 'panchanga');
+    const initialTab = state.urlTabOverride || defaultTabForFrame;
     switchTab(initialTab);
     refreshFrame(true);
+    if (state.focusMode && state.scene) {
+      state.scene.setCameraPreset(state.focusMode);
+    }
+    if (!state.urlTabOverride && state.frameMode === 'horizon') {
+      scrollToHorizonCard(false);
+    }
     if (!state.urlLocOverride) initAutoGeolocation();
 
     progressEl.style.width = '100%';
@@ -639,11 +698,12 @@ function renderUI(snap, hasBoundaries) {
     }
   }
 
-  // Optional 5 Classical Planets (navagrahāḥ)
+  // Optional 5 Classical Planets (navagrahāḥ — always expanded in Helio & Sky where all 9 are plotted)
   const navBody = $('navagraha-body');
   if (navBody) {
-    navBody.classList.toggle('hidden', !state.showNavagrahas);
-    if (state.showNavagrahas && snap.planets && snap.planets.length) {
+    const showPlanetsList = state.showNavagrahas || state.frameMode === 'heliocentric' || state.frameMode === 'horizon';
+    navBody.classList.toggle('hidden', !showPlanetsList);
+    if (showPlanetsList && snap.planets && snap.planets.length) {
       const listEl = $('navagraha-list');
       listEl.innerHTML = snap.planets.map((pl) => {
         const pname = isDeva ? pl.deva : pl.name;
@@ -837,6 +897,8 @@ function restoreLocationPreferences() {
     const qMode = params.get('mode');
     if (qMode && CONCEPT_TIPS[qMode]) {
       state.focusMode = qMode;
+      const inferredFrame = frameForMode(qMode);
+      if (inferredFrame !== 'geocentric') state.frameMode = inferredFrame;
     }
     const qTab = params.get('tab');
     if (qTab && ['panchanga', 'navagrahas', 'controls', 'guide'].includes(qTab)) {
@@ -891,7 +953,7 @@ function buildPermalinkUrl() {
     if (obs.tz) p.set('tz', obs.tz);
   }
   p.set('mode', state.focusMode);
-  const defaultTabForMode = state.focusMode === 'nodes' ? 'navagrahas' : 'panchanga';
+  const defaultTabForMode = (state.frameMode === 'heliocentric' || state.focusMode === 'nodes') ? 'navagrahas' : 'panchanga';
   if (state.activeTab && state.activeTab !== defaultTabForMode) {
     p.set('tab', state.activeTab);
   }
@@ -1036,40 +1098,107 @@ function setSpeedUI(val, rememberForFrame = true) {
   syncAyanaTimelapseBtn();
 }
 
+function scrollToHorizonCard(smooth = true) {
+  const card = $('horizon-card');
+  if (!card) return;
+  requestAnimationFrame(() => {
+    card.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
+  });
+}
+
+function syncPhenomenonScrollHints() {
+  const wrap = $('phenomenon-strip-wrap');
+  const strip = $('phenomenon-strip');
+  if (!wrap || !strip) return;
+  const overflow = strip.scrollWidth - strip.clientWidth;
+  if (overflow <= 4) {
+    wrap.classList.remove('can-scroll-left', 'can-scroll-right');
+    return;
+  }
+  wrap.classList.toggle('can-scroll-left', strip.scrollLeft > 4);
+  wrap.classList.toggle('can-scroll-right', strip.scrollLeft < overflow - 4);
+}
+
+function syncPhenomenonStripCenter() {
+  const stage = document.querySelector('.stage-wrap');
+  const switcher = document.querySelector('.frame-switcher');
+  const wrap = $('phenomenon-strip-wrap');
+  if (!stage || !switcher || !wrap) return;
+  if (isMobileViewport()) {
+    wrap.style.removeProperty('--strip-cx');
+    syncPhenomenonScrollHints();
+    return;
+  }
+  const stageRect = stage.getBoundingClientRect();
+  const swRect = switcher.getBoundingClientRect();
+  const stripW = wrap.getBoundingClientRect().width;
+  if (stageRect.width <= 0 || swRect.width <= 0) return;
+  const desired = (swRect.left + swRect.width / 2) - stageRect.left;
+  const pad = 14;
+  const halfW = stripW / 2;
+  const minCx = halfW + pad;
+  const maxCx = stageRect.width - halfW - pad;
+  const cx = minCx <= maxCx ? Math.max(minCx, Math.min(maxCx, desired)) : stageRect.width / 2;
+  wrap.style.setProperty('--strip-cx', `${Math.round(cx)}px`);
+  syncPhenomenonScrollHints();
+}
+
 function syncFrameModeUI() {
   document.body.classList.toggle('helio-mode', state.frameMode === 'heliocentric');
   document.body.classList.toggle('horizon-mode', state.frameMode === 'horizon');
   document.querySelectorAll('.frame-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.frame === state.frameMode);
+    const active = btn.dataset.frame === state.frameMode;
+    btn.classList.toggle('active', active);
+    if (btn.getAttribute('role') === 'tab') {
+      btn.setAttribute('aria-selected', String(active));
+    }
   });
   const skyBtn = $('btn-open-sky-dome');
   if (skyBtn) {
     skyBtn.textContent = state.frameMode === 'horizon' ? 'Back to Geo ←' : 'Open Sky Dome →';
   }
+  const pStrip = $('phenomenon-strip');
+  if (pStrip) pStrip.scrollLeft = 0;
+  requestAnimationFrame(syncPhenomenonStripCenter);
 }
 
-async function setFrameModeUI(mode, persist = true) {
+async function setFrameModeUI(mode, persist = true, focusOverride = null) {
   const next = mode === 'heliocentric' ? 'heliocentric' : (mode === 'horizon' ? 'horizon' : 'geocentric');
   state.frameMode = next;
+  const nextFocus = focusOverride || state.frameFocus[next] || DEFAULT_FRAME_FOCUS[next];
+  state.focusMode = nextFocus;
+  state.frameFocus[next] = nextFocus;
   syncFrameModeUI();
   setSpeedUI(state.frameSpeeds[next] ?? DEFAULT_FRAME_SPEEDS[next] ?? 86400, false);
+  updateConceptHudForFrame();
   if (persist) saveFeaturePreferences();
   if (state.scene) {
     state.scene.setFrameMode(next);
   }
-  updateConceptHudForFrame();
   if (next === 'heliocentric' || next === 'horizon') {
     await ensureWindowAround(state.et);
   }
   refreshFrame(false, true);
+  setFocusMode(nextFocus, true);
+
+  // Align inspector panel contextually per frame (without moving cards in the DOM)
+  if (next === 'heliocentric') {
+    switchTab('navagrahas');
+  } else if (next === 'horizon') {
+    switchTab('panchanga');
+    scrollToHorizonCard(true);
+  } else if (nextFocus === 'nodes') {
+    switchTab('navagrahas');
+  } else {
+    switchTab('panchanga');
+  }
 }
 
 function updateConceptHudForFrame() {
-  const tip = state.frameMode === 'heliocentric'
-    ? CONCEPT_TIPS.heliocentric
-    : (state.frameMode === 'horizon'
-      ? CONCEPT_TIPS.horizon
-      : (CONCEPT_TIPS[state.focusMode] || CONCEPT_TIPS.overview));
+  const fallback = state.frameMode === 'heliocentric'
+    ? CONCEPT_TIPS['helio-overview']
+    : (state.frameMode === 'horizon' ? CONCEPT_TIPS['sky-overview'] : CONCEPT_TIPS.overview);
+  const tip = CONCEPT_TIPS[state.focusMode] || fallback;
   $('concept-hud-badge').textContent = tip.badge;
   $('concept-hud-body').textContent = tip.body;
   const legend = $('ring-legend');
@@ -1262,6 +1391,9 @@ function applyScriptMode(mode, rerender = true) {
     state.scene.setScriptMode(state.scriptMode, getActiveLabelScale());
   }
   renderGlossary();
+  const pStrip = $('phenomenon-strip');
+  if (pStrip) pStrip.scrollLeft = 0;
+  requestAnimationFrame(syncPhenomenonStripCenter);
   if (rerender) refreshFrame(true, true);
 }
 
@@ -1506,12 +1638,20 @@ function renderGlossary() {
 
 function setFocusMode(mode, animateCamera = true) {
   state.focusMode = mode;
+  state.frameFocus[frameForMode(mode)] = mode;
   document.querySelectorAll('.mode-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === mode);
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle('active', active);
+    if (active && isMobileViewport()) {
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
   });
+  requestAnimationFrame(syncPhenomenonScrollHints);
   document.querySelectorAll('[data-focus-card]').forEach((card) => {
     card.classList.toggle('active-focus', card.dataset.focusCard === mode);
   });
+  $('horizon-card')?.classList.toggle('active-focus', mode === 'sky-lagnam' || mode === 'sky-ayanam');
+  $('calendar-card')?.classList.toggle('active-focus', mode === 'sky-ayanam');
 
   updateConceptHudForFrame();
 
@@ -1584,7 +1724,9 @@ function bindEvents() {
       return;
     }
     if (state.frameMode !== 'horizon') {
-      await setFrameModeUI('horizon', true);
+      await setFrameModeUI('horizon', true, 'sky-ayanam');
+    } else {
+      setFocusMode('sky-ayanam', true);
     }
     if (!state.showAyanaArc) setAyanaArcVisibleUI(true, false);
     state.direction = 1;
@@ -1593,19 +1735,79 @@ function bindEvents() {
     setPlaying(true);
   });
 
-  // Mode pills (desktop + mobile)
+  // Phenomenon strip horizontal scroll affordance (mobile / narrow screens)
+  const pStrip = $('phenomenon-strip');
+  pStrip?.addEventListener('scroll', syncPhenomenonScrollHints, { passive: true });
+  $('btn-strip-left')?.addEventListener('click', () => {
+    pStrip?.scrollBy({ left: -160, behavior: 'smooth' });
+  });
+  $('btn-strip-right')?.addEventListener('click', () => {
+    pStrip?.scrollBy({ left: 160, behavior: 'smooth' });
+  });
+
+  // Phenomenon pills (context-aware per Geo / Helio / Sky frame)
   document.querySelectorAll('.mode-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       const m = btn.dataset.mode;
+      if (m === 'sky-ayanam') {
+        if (!state.showAyanaArc) setAyanaArcVisibleUI(true, false);
+        setSpeedUI('sunrise', true);
+        setFocusMode(m, true);
+        switchTab('panchanga');
+        scrollToHorizonCard(true);
+        return;
+      }
+      if (m === 'sky-lagnam') {
+        if (!state.showRashis) setRashisVisibleUI(true, false);
+        if (state.sunriseLock) setSpeedUI(3600, true);
+        setFocusMode(m, true);
+        switchTab('panchanga');
+        scrollToHorizonCard(true);
+        return;
+      }
+      if (m === 'sky-dhruva') {
+        if (!state.showCelEq) setCelEqVisibleUI(true, false);
+        if (state.sunriseLock) setSpeedUI(3600, true);
+        setFocusMode(m, true);
+        return;
+      }
+      if (m === 'sky-nakshatra') {
+        if (!state.showRashis) setRashisVisibleUI(true, false);
+        if (!state.showNakshatras) setNakshatrasVisibleUI(true, false);
+        if (!state.showNakStars) setNakAsterismsVisibleUI(true, false);
+        setFocusMode(m, true);
+        return;
+      }
+      if (m === 'sky-overview') {
+        if (state.sunriseLock) setSpeedUI(3600, true);
+        setFocusMode(m, true);
+        return;
+      }
+      if (m === 'helio-vakri') {
+        setFocusMode(m, true);
+        switchTab('navagrahas');
+        return;
+      }
+      if (m === 'helio-seasons' || m === 'helio-overview') {
+        setFocusMode(m, true);
+        return;
+      }
       setFocusMode(m, true);
       if (m === 'nodes') switchTab('navagrahas');
       else if (['tithi', 'nakshatra', 'yoga', 'vasara'].includes(m)) switchTab('panchanga');
     });
   });
 
-  // Panchanga cards click -> focus 3D camera
+  // Panchanga cards click -> focus 3D camera (auto-return to Geo if in Helio/Sky)
   document.querySelectorAll('[data-focus-card]').forEach((card) => {
-    card.addEventListener('click', () => setFocusMode(card.dataset.focusCard, true));
+    card.addEventListener('click', () => {
+      const m = card.dataset.focusCard;
+      if (state.frameMode !== 'geocentric') {
+        setFrameModeUI('geocentric', true, m);
+      } else {
+        setFocusMode(m, true);
+      }
+    });
   });
 
   // Inspector tabs
@@ -1619,11 +1821,6 @@ function bindEvents() {
       ensureMobileSheetMinHeight(0.46, 150);
     });
   });
-
-  // Camera buttons
-  $('btn-cam-top').addEventListener('click', () => state.scene.setCameraPreset('top'));
-  $('btn-cam-3d').addEventListener('click', () => state.scene.setCameraPreset('overview'));
-  $('btn-cam-edge').addEventListener('click', () => state.scene.setCameraPreset('edge'));
 
   // 3D Diagram Labels popover & font size picker
   const labelPopover = $('label-popover');
@@ -1675,7 +1872,7 @@ function bindEvents() {
     btn.addEventListener('click', () => resetFeatureToggles());
   });
 
-  document.querySelectorAll('.masa-btn').forEach((btn) => {
+  document.querySelectorAll('.masa-btn:not(.frame-btn)').forEach((btn) => {
     btn.addEventListener('click', () => setMasaSystemUI(btn.dataset.masaSystem));
   });
   $('label-size-pop')?.addEventListener('input', (e) => setLabelScale(parseFloat(e.target.value)));
@@ -1693,9 +1890,25 @@ function bindEvents() {
     });
   });
 
+  const stageEl = document.querySelector('.stage-wrap');
+  const switcherEl = document.querySelector('.frame-switcher');
+  if (typeof ResizeObserver !== 'undefined') {
+    const stripRo = new ResizeObserver(() => syncPhenomenonStripCenter());
+    if (stageEl) stripRo.observe(stageEl);
+    if (switcherEl) stripRo.observe(switcherEl);
+  }
+  $('inspector-panel')?.addEventListener('transitionend', () => {
+    if (state.scene) state.scene.resize();
+    syncPhenomenonStripCenter();
+  });
+
   $('btn-sidebar-toggle').addEventListener('click', () => {
     $('inspector-panel').classList.toggle('collapsed');
-    setTimeout(() => state.scene.resize(), 220);
+    syncPhenomenonStripCenter();
+    setTimeout(() => {
+      state.scene.resize();
+      syncPhenomenonStripCenter();
+    }, 240);
   });
 
   // Shareable permalink button (🔗)
@@ -1727,7 +1940,13 @@ function bindEvents() {
   $('glossary-list')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-glossary-focus]');
     if (!btn) return;
-    setFocusMode(btn.dataset.glossaryFocus, true);
+    const targetMode = btn.dataset.glossaryFocus;
+    const targetFrame = frameForMode(targetMode);
+    if (state.frameMode !== targetFrame) {
+      setFrameModeUI(targetFrame, true, targetMode);
+    } else {
+      setFocusMode(targetMode, true);
+    }
     if (isMobileViewport()) {
       const { wsH } = getMobileSheetBounds();
       if ((state.sheetHeightPx ?? wsH * 0.38) > wsH * 0.5) {
@@ -2201,6 +2420,7 @@ function initMobileSheetDrag() {
     if (!state.sheetDragging) {
       syncMobileSheetLayout(false);
     }
+    syncPhenomenonStripCenter();
   });
 }
 

@@ -68,14 +68,20 @@
       </div>
     </div>
 
-    <!-- Concept Focus Mode Pills (Desktop) -->
-    <nav class="mode-pills" aria-label="Concept focus modes">
-      <button class="mode-pill active" data-mode="overview">Overview</button>
-      <button class="mode-pill" data-mode="tithi" data-deva="तिथिः • करणम्" data-iast="tithiḥ &amp; karaṇam">tithiḥ &amp; karaṇam</button>
-      <button class="mode-pill" data-mode="nakshatra" data-deva="नक्षत्रम् • राशिः" data-iast="nakṣatram &amp; rāśiḥ">nakṣatram &amp; rāśiḥ</button>
-      <button class="mode-pill" data-mode="yoga" data-deva="योगः" data-iast="yogaḥ">yogaḥ</button>
-      <button class="mode-pill" data-mode="vasara" data-deva="वासरः" data-iast="vāsaraḥ">vāsaraḥ</button>
-      <button class="mode-pill" data-mode="nodes" data-deva="राहुः • केतुः" data-iast="rāhuḥ &amp; ketuḥ">rāhuḥ &amp; ketuḥ</button>
+    <!-- Primary Reference Frame Switcher (Geo / Helio / Sky) -->
+    <nav class="frame-switcher" role="tablist" aria-label="Reference frame">
+      <button type="button" class="frame-pill frame-btn active" data-frame="geocentric" role="tab" aria-selected="true" title="bhūkendrikam — Geocentric Ecliptic Frame (Earth at center)">
+        <span class="frame-tag">Geo</span>
+        <span class="frame-sa" data-deva="भूकेन्द्रिकम्" data-iast="bhūkendrikam">bhūkendrikam</span>
+      </button>
+      <button type="button" class="frame-pill frame-btn" data-frame="heliocentric" role="tab" aria-selected="false" title="sūryakendrikam — Heliocentric Solar System (Sun at center)">
+        <span class="frame-tag">Helio</span>
+        <span class="frame-sa" data-deva="सूर्यकेन्द्रिकम्" data-iast="sūryakendrikam">sūryakendrikam</span>
+      </button>
+      <button type="button" class="frame-pill frame-btn" data-frame="horizon" role="tab" aria-selected="false" title="kṣitijamaṇḍalam — Local Observer Sky Dome &amp; Rising lagnam">
+        <span class="frame-tag">Sky</span>
+        <span class="frame-sa" data-deva="क्षितिजमण्डलम्" data-iast="kṣitijamaṇḍalam">kṣitijamaṇḍalam</span>
+      </button>
     </nav>
 
     <div class="topbar-actions">
@@ -86,14 +92,6 @@
       <button id="btn-location-pill" class="loc-pill" title="Observer location (click to change or auto-detect)" aria-label="Change observer location">
         <span class="loc-pin">📍</span><span id="topbar-loc-label">Ujjain</span>
       </button>
-      <div class="script-toggle" role="group" aria-label="Reference frame">
-        <button type="button" class="script-btn frame-btn active" data-frame="geocentric" title="bhūkendrikam — Geocentric Ecliptic Frame (Earth at center)">Geo</button>
-        <button type="button" class="script-btn frame-btn" data-frame="heliocentric" title="sūryakendrikam — Heliocentric Ecliptic Frame (Sun at center)">Helio</button>
-        <button type="button" class="script-btn frame-btn" data-frame="horizon" title="kṣitijamaṇḍalam — Local Horizon Sky Dome &amp; Rising lagnam">Sky</button>
-      </div>
-      <button id="btn-cam-top" class="icon-btn" title="Top-down Ecliptic View" aria-label="Top-down Ecliptic View">Top</button>
-      <button id="btn-cam-3d" class="icon-btn" title="Oblique 3D View" aria-label="Oblique 3D View">3D</button>
-      <button id="btn-cam-edge" class="icon-btn" title="Edge-on Orbital Nodes View" aria-label="Edge-on Nodes View">Edge</button>
       <div class="label-menu-wrap">
         <button id="btn-labels" class="icon-btn active" title="3D Diagram Labels &amp; Font Size" aria-label="3D Diagram Labels and Font Size" aria-haspopup="true" aria-expanded="false">Aa</button>
         <div id="label-popover" class="label-popover hidden" role="dialog" aria-label="3D diagram label settings">
@@ -194,14 +192,32 @@
     <main class="stage-wrap">
       <div id="planetarium-canvas" class="planetarium-canvas" aria-label="Interactive 3D Jyotisha Planetarium"></div>
 
-      <!-- Mobile Focus Mode Strip -->
-      <div class="mobile-mode-strip" role="tablist" aria-label="Concept focus modes">
-        <button class="mode-pill active" data-mode="overview">Overview</button>
-        <button class="mode-pill" data-mode="tithi" data-deva="तिथिः" data-iast="tithiḥ">tithiḥ</button>
-        <button class="mode-pill" data-mode="nakshatra" data-deva="नक्षत्रम्" data-iast="nakṣatram">nakṣatram</button>
-        <button class="mode-pill" data-mode="yoga" data-deva="योगः" data-iast="yogaḥ">yogaḥ</button>
-        <button class="mode-pill" data-mode="vasara" data-deva="वासरः" data-iast="vāsaraḥ">vāsaraḥ</button>
-        <button class="mode-pill" data-mode="nodes" data-deva="राहुकेतू" data-iast="rāhu-ketū">rāhu-ketū</button>
+      <!-- Contextual Phenomenon Strip (changes per Geo / Helio / Sky frame) -->
+      <div id="phenomenon-strip-wrap" class="phenomenon-strip-wrap">
+        <button type="button" id="btn-strip-left" class="strip-scroll-btn strip-scroll-left" aria-label="Scroll focus modes left" title="More focus modes">‹</button>
+        <nav id="phenomenon-strip" class="phenomenon-strip" aria-label="Phenomena to explore">
+          <div class="phenomenon-group" data-for-frame="geocentric" role="tablist" aria-label="Geocentric phenomena">
+            <button type="button" class="mode-pill active" data-mode="overview">Overview</button>
+            <button type="button" class="mode-pill" data-mode="tithi" data-deva="तिथिः • करणम्" data-iast="tithiḥ &amp; karaṇam">tithiḥ &amp; karaṇam</button>
+            <button type="button" class="mode-pill" data-mode="nakshatra" data-deva="नक्षत्रम् • राशिः" data-iast="nakṣatram &amp; rāśiḥ">nakṣatram &amp; rāśiḥ</button>
+            <button type="button" class="mode-pill" data-mode="yoga" data-deva="योगः" data-iast="yogaḥ">yogaḥ</button>
+            <button type="button" class="mode-pill" data-mode="vasara" data-deva="वासरः" data-iast="vāsaraḥ">vāsaraḥ</button>
+            <button type="button" class="mode-pill" data-mode="nodes" data-deva="राहुः • केतुः" data-iast="rāhuḥ &amp; ketuḥ">rāhuḥ &amp; ketuḥ</button>
+          </div>
+          <div class="phenomenon-group" data-for-frame="heliocentric" role="tablist" aria-label="Heliocentric phenomena">
+            <button type="button" class="mode-pill active" data-mode="helio-overview">Overview</button>
+            <button type="button" class="mode-pill" data-mode="helio-vakri" data-deva="वक्रगतिः (Retrograde)" data-iast="vakragatiḥ (retrograde)">vakragatiḥ (retrograde)</button>
+            <button type="button" class="mode-pill" data-mode="helio-seasons">Seasons &amp; Axial Tilt</button>
+          </div>
+          <div class="phenomenon-group" data-for-frame="horizon" role="tablist" aria-label="Local sky dome phenomena">
+            <button type="button" class="mode-pill active" data-mode="sky-overview">Overview</button>
+            <button type="button" class="mode-pill" data-mode="sky-lagnam" data-deva="लग्नम् (Rising Sign)" data-iast="lagnam (rising sign)">lagnam (rising sign)</button>
+            <button type="button" class="mode-pill" data-mode="sky-ayanam" data-deva="उत्तरायणम् • दक्षिणायनम्" data-iast="uttarāyaṇam / dakṣiṇāyanam">uttarāyaṇam / dakṣiṇāyanam</button>
+            <button type="button" class="mode-pill" data-mode="sky-dhruva" data-deva="ध्रुवः • भ्रमणम्" data-iast="dhruvaḥ &amp; diurnal spin">dhruvaḥ &amp; diurnal spin</button>
+            <button type="button" class="mode-pill" data-mode="sky-nakshatra" data-deva="नक्षत्रम् • राशिः" data-iast="nakṣatram &amp; rāśiḥ">nakṣatram &amp; rāśiḥ</button>
+          </div>
+        </nav>
+        <button type="button" id="btn-strip-right" class="strip-scroll-btn strip-scroll-right" aria-label="Scroll focus modes right" title="More focus modes">›</button>
       </div>
 
       <!-- Live Concept Explanation HUD -->
@@ -211,7 +227,7 @@
           <button id="btn-hud-collapse" class="hud-close" title="Minimize tip" aria-label="Toggle tip">−</button>
         </div>
         <div id="concept-hud-body" class="concept-hud-body">
-          Real NASA SPICE unit vectors (not to scale). Drag to orbit, pinch/scroll to zoom.
+          True 3D celestial directions (not to scale). Drag to orbit, pinch/scroll to zoom.
         </div>
         <div id="ring-legend" class="ring-legend">
           <span class="legend-chip"><i class="legend-swatch gold"></i>Inner (12) — <strong data-deva="राशयः" data-iast="rāśayaḥ">rāśayaḥ</strong></span>

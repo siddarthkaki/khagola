@@ -531,14 +531,14 @@ export class PlanetariumScene {
     this.renderer.toneMappingExposure = 1.15;
     this.container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
-    this.camera.position.set(0, 9.8, 12.6);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 220);
+    this.camera.position.set(0, 12.8, 16.8);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.minDistance = 2.2;
-    this.controls.maxDistance = 30;
+    this.controls.maxDistance = 42;
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.72;
     this.controls.zoomSpeed = 0.9;
@@ -2571,25 +2571,56 @@ export class PlanetariumScene {
     this.eclipticDiskMat.opacity = mode === 'nodes' ? 0.15 : 0.08;
 
     if (animateCamera) {
-      this.setCameraPreset(this.frameMode === 'horizon' ? 'horizon' : mode);
+      this.setCameraPreset(mode);
     }
   }
 
   setCameraPreset(preset) {
+    if (preset === 'helio-seasons' && this.earthTiltGroup) {
+      const ePos = this.earthTiltGroup.position.clone();
+      if (ePos.lengthSq() > 0.25) {
+        // Side-on profile perpendicular to the Sun-Earth line framing both Sun and Earth's 23.44° axial tilt cleanly
+        const radial = ePos.clone().normalize();
+        const perp = new THREE.Vector3(-radial.z, 0, radial.x).normalize();
+        if (perp.x < 0) perp.negate(); // prefer viewing from +X side for consistent solstice orientation
+        const mid = ePos.clone().multiplyScalar(0.55);
+        this.cameraTargetGoal = mid;
+        this.cameraPosGoal = mid.clone().addScaledVector(perp, 7.2).addScaledVector(radial, 0.8).add(new THREE.Vector3(0, 1.55, 0));
+        return;
+      }
+    }
+
     const presets = {
-      overview:  { pos: [0.0, 9.6, 12.6],  target: [0, 0, 0] },
-      horizon:   { pos: [0.0, 7.0, 15.8],  target: [0, 2.2, 0] },
-      top:       { pos: [0.0, 17.5, 0.01], target: [0, 0, 0] },
-      tithi:     { pos: [0.0, 12.8, 4.8],  target: [0, 0, 0] },
-      nakshatra: { pos: [0.0, 15.8, 6.2],  target: [0, 0, 0] },
-      yoga:      { pos: [0.0, 15.6, 5.2],  target: [0, 0, 0] },
-      nodes:     { pos: [5.4, 2.2, 7.6],   target: [0, 0, 0] },
-      edge:      { pos: [0.0, 1.35, 9.5],  target: [0, 0, 0] },
-      vasara:    { pos: [1.5, 1.15, 2.5],  target: [0, 0, 0] },
+      overview:        { pos: [0.0, 12.8, 16.8], target: [0, 0, 0] },
+      horizon:         { pos: [0.0, 9.8, 22.0],  target: [0, 2.0, 0] },
+      top:             { pos: [0.0, 21.5, 0.01], target: [0, 0, 0] },
+      tithi:           { pos: [0.0, 13.6, 5.4],  target: [0, 0, 0] },
+      nakshatra:       { pos: [0.0, 17.5, 7.2],  target: [0, 0, 0] },
+      yoga:            { pos: [0.0, 17.2, 6.0],  target: [0, 0, 0] },
+      nodes:           { pos: [6.4, 2.6, 9.0],   target: [0, 0, 0] },
+      edge:            { pos: [0.0, 1.5, 11.2],  target: [0, 0, 0] },
+      vasara:          { pos: [3.2, 2.3, 4.8],   target: [0, 0, 0] },
+      'helio-overview':{ pos: [0.0, 11.4, 15.0], target: [0, 0, 0] },
+      'helio-vakri':   { pos: [0.0, 16.2, 5.8],  target: [0, 0, 0] },
+      'helio-seasons': { pos: [3.2, 1.4, 3.2],   target: [0, 0, 0] },
+      'sky-overview':  { pos: [0.0, 9.8, 22.0],  target: [0, 2.0, 0] },
+      'sky-lagnam':    { pos: [3.8, 6.8, 17.6],  target: [6.4, 0.7, 0.4] },
+      'sky-ayanam':    { pos: [4.8, 7.2, 17.2],  target: [7.4, 0.4, 0.2] },
+      'sky-dhruva':    { pos: [9.2, 6.8, 15.2],  target: [0.0, 2.8, -5.2] },
+      'sky-nakshatra': { pos: [0.0, 13.8, 19.6], target: [0, 2.6, 0] },
     };
-    const p = presets[preset] || presets.overview;
-    this.cameraPosGoal = new THREE.Vector3(...p.pos);
-    this.cameraTargetGoal = new THREE.Vector3(...p.target);
+    const fallback = this.frameMode === 'horizon' ? presets['sky-overview'] : presets.overview;
+    const p = presets[preset] || fallback;
+    const target = new THREE.Vector3(...p.target);
+    const pos = new THREE.Vector3(...p.pos);
+    // Gently pull back on narrow / portrait viewports so full rings & sky dome fit horizontally
+    const aspect = this.camera?.aspect || 1.2;
+    if (aspect < 1.05) {
+      const pull = Math.min(1.42, 1.05 / Math.max(0.55, aspect));
+      pos.sub(target).multiplyScalar(pull).add(target);
+    }
+    this.cameraPosGoal = pos;
+    this.cameraTargetGoal = target;
   }
 
   /**

@@ -216,15 +216,17 @@ code {
   white-space: nowrap;
 }
 
-body.helio-mode .mode-pills,
-body.horizon-mode .mode-pills {
-  visibility: hidden;
-  pointer-events: none;
+/* Show only the active frame's phenomenon pills */
+.phenomenon-group {
+  display: none;
+  align-items: center;
+  gap: 3px;
 }
 
-body.helio-mode .mobile-mode-strip,
-body.horizon-mode .mobile-mode-strip {
-  display: none !important;
+body:not(.helio-mode):not(.horizon-mode) .phenomenon-group[data-for-frame="geocentric"],
+body.helio-mode .phenomenon-group[data-for-frame="heliocentric"],
+body.horizon-mode .phenomenon-group[data-for-frame="horizon"] {
+  display: flex;
 }
 
 /* Hide frame-inapplicable layer toggles cleanly in Geo, Helio, & Sky modes */
@@ -235,23 +237,141 @@ body:not(.horizon-mode) .toggle-sky-only {
   display: none !important;
 }
 
-.mode-pills {
-  display: flex;
+/* Primary Reference Frame Switcher in Topbar */
+.frame-switcher {
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.045);
   padding: 4px;
   border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.frame-pill {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+}
+
+.frame-pill .frame-sa {
+  font-family: var(--font-serif);
+  font-size: 0.74rem;
+  font-weight: 500;
+  opacity: 0.80;
+}
+
+.frame-pill:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.frame-pill.active {
+  background: linear-gradient(135deg, rgba(246, 185, 76, 0.28), rgba(82, 217, 255, 0.24));
+  color: #fff8e4;
+  box-shadow: inset 0 0 0 1px rgba(246, 185, 76, 0.55);
+}
+
+.frame-pill.active .frame-sa {
+  color: var(--gold);
+  opacity: 1;
+}
+
+/* Secondary Contextual Phenomenon Strip atop the 3D Stage */
+.phenomenon-strip-wrap {
+  position: absolute;
+  top: 12px;
+  left: var(--strip-cx, 50%);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(9, 15, 30, 0.80);
   border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.phenomenon-strip {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+
+.phenomenon-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle left/right overflow affordance chevrons (only visible when more pills exist off-screen) */
+.strip-scroll-btn {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30px;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  color: var(--gold);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.strip-scroll-left {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 7px;
+  background: linear-gradient(90deg, rgba(9, 15, 30, 0.96) 52%, rgba(9, 15, 30, 0));
+}
+
+.strip-scroll-right {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 7px;
+  background: linear-gradient(270deg, rgba(9, 15, 30, 0.96) 52%, rgba(9, 15, 30, 0));
+}
+
+.phenomenon-strip-wrap.can-scroll-left .strip-scroll-left,
+.phenomenon-strip-wrap.can-scroll-right .strip-scroll-right {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.strip-scroll-btn:hover {
+  color: #fff3d1;
 }
 
 .mode-pill {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 500;
-  padding: 5px 9px;
+  padding: 5px 10px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -276,13 +396,17 @@ body:not(.horizon-mode) .toggle-sky-only {
   flex-shrink: 0;
 }
 
-@media (max-width: 1420px) {
+@media (max-width: 1360px) {
   .brand-sub {
     display: none;
   }
+  .frame-pill {
+    padding: 5px 9px;
+    font-size: 0.75rem;
+  }
   .mode-pill {
+    padding: 4px 8px;
     font-size: 0.71rem;
-    padding: 4px 7px;
   }
   .script-btn {
     font-size: 0.69rem;
@@ -290,6 +414,12 @@ body:not(.horizon-mode) .toggle-sky-only {
   }
   .topbar-actions {
     gap: 4px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .frame-pill .frame-sa {
+    display: none;
   }
 }
 
@@ -456,17 +586,16 @@ body:not(.horizon-mode) .toggle-sky-only {
   height: 100% !important;
 }
 
-.mobile-mode-strip,
 .mobile-live-pill,
 .sheet-handle-bar,
 .mobile-only-block {
   display: none;
 }
 
-/* Floating Concept HUD */
+/* Floating Concept HUD (tucked cleanly below the Phenomenon Strip) */
 .concept-hud {
   position: absolute;
-  top: 14px;
+  top: 56px;
   left: 14px;
   max-width: 340px;
   padding: 10px 13px;
@@ -550,10 +679,10 @@ body:not(.horizon-mode) .toggle-sky-only {
 .legend-swatch.cyan  { background: #45e0ff; box-shadow: 0 0 6px rgba(69, 224, 255, 0.65); }
 .legend-swatch.green { background: #45e09b; box-shadow: 0 0 6px rgba(69, 224, 155, 0.65); }
 
-/* Eclipse Alert Banner */
+/* Eclipse Alert Banner (aligned cleanly below the Phenomenon Strip alongside Concept HUD) */
 .eclipse-banner {
   position: absolute;
-  top: 14px;
+  top: 56px;
   right: 14px;
   max-width: calc(100% - 380px);
   z-index: 14;
@@ -1709,10 +1838,23 @@ input[type="range"] {
     --topbar-h: 48px;
   }
 
-  .mode-pills,
   .desktop-only,
   .timeline-dock {
     display: none !important;
+  }
+
+  .frame-switcher {
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .frame-pill {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
+  .frame-pill .frame-sa {
+    display: none;
   }
 
   .mobile-only-block {
@@ -1747,8 +1889,17 @@ input[type="range"] {
     display: none;
   }
 
+  .brand-svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .topbar-brand {
+    gap: 6px;
+  }
+
   .brand-text h1 {
-    font-size: 0.92rem;
+    font-size: 0.88rem;
   }
 
   .workspace {
@@ -1769,37 +1920,30 @@ input[type="range"] {
     pointer-events: none;
   }
 
-  .mobile-mode-strip {
-    display: flex;
-    align-items: center;
-    position: absolute;
+  .phenomenon-strip-wrap {
     top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
     max-width: calc(100% - 16px);
-    z-index: 14;
-    gap: 2px;
-    overflow-x: auto;
-    padding: 4px;
-    border-radius: 999px;
-    background: rgba(9, 14, 28, 0.78);
-    border: 1px solid var(--border);
-    backdrop-filter: blur(8px);
-    scrollbar-width: none;
   }
 
-  .mobile-mode-strip::-webkit-scrollbar {
-    display: none;
+  .phenomenon-strip {
+    padding: 3px;
   }
 
-  .mobile-mode-strip .mode-pill {
+  .phenomenon-strip-wrap.can-scroll-right .phenomenon-strip {
+    padding-right: 26px;
+  }
+
+  .phenomenon-strip-wrap.can-scroll-left .phenomenon-strip {
+    padding-left: 26px;
+  }
+
+  .phenomenon-strip .mode-pill {
     font-size: 0.68rem;
-    padding: 4px 6.5px;
+    padding: 4px 7px;
   }
 
   .concept-hud {
-    top: 50px;
+    top: 48px;
     left: 8px;
     right: 8px;
     max-width: none;
@@ -1926,5 +2070,41 @@ input[type="range"] {
 
   .preset-btn-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 440px) {
+  .topbar {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .brand-svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .brand-text h1 {
+    font-size: 0.80rem;
+  }
+
+  .frame-pill {
+    padding: 3px 6px;
+    font-size: 0.68rem;
+  }
+
+  .script-btn {
+    padding: 2px 5px;
+    font-size: 0.64rem;
+  }
+
+  .icon-btn {
+    height: 26px;
+    padding: 0 5px;
+    font-size: 0.68rem;
+  }
+
+  .topbar-actions {
+    gap: 3px;
   }
 }
