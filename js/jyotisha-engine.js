@@ -1360,6 +1360,66 @@ export class JyotishaEngine {
     return { sunriseDate, sunsetDate };
   }
 
+  /**
+   * Fast geometric sunrise (solar center altitude = 0.0°, rising) finder near `approxEt`
+   * for Sky-mode Sunrise Time-Lapse (uttarāyaṇam / dakṣiṇāyanam visualization).
+   */
+  findGeometricSunriseEt(approxEt, observer) {
+    const lat = observer.lat;
+    const lon = observer.lon;
+    const [minEt, maxEt] = this.spk.getCoverage();
+    if (approxEt <= minEt + 7200 || approxEt >= maxEt - 7200 || !this.spk.isCached(approxEt)) {
+      return approxEt;
+    }
+
+    const evalAlt = (t) => this.solarAltitudeDeg(this.lsk.etToDate(t), t, lat, lon);
+
+    // Fast path: if approxEt is already within ±1.5 hr of a rising 0° crossing (day-to-day hop!)
+    let lo = approxEt - 5400;
+    let hi = approxEt + 5400;
+    if (this.spk.isCached(lo) && this.spk.isCached(hi)) {
+      const aLo = evalAlt(lo);
+      const aHi = evalAlt(hi);
+      if (aLo < 0 && aHi >= 0) {
+        for (let b = 0; b < 15; b++) {
+          const mid = 0.5 * (lo + hi);
+          if (evalAlt(mid) < 0) lo = mid;
+          else hi = mid;
+        }
+        return 0.5 * (lo + hi);
+      }
+    }
+
+    // General path: scan observer's local day in 30-min steps for rising 0° crossing
+    const dateUtc = this.lsk.etToDate(approxEt);
+    const lt = getObserverLocalTime(dateUtc, observer);
+    const localMidnightUtcMs = Date.UTC(lt.year, lt.month - 1, lt.day, 0, 0, 0) - lt.tzOffsetMin * 60000;
+    const dayStartEt = this.lsk.dateToEt(localMidnightUtcMs);
+    if (dayStartEt <= minEt + 120 || dayStartEt + SEC_PER_DAY >= maxEt - 120 || !this.spk.isCached(dayStartEt)) {
+      return approxEt;
+    }
+    let prevT = dayStartEt;
+    let prevA = evalAlt(prevT);
+    const stepSec = 1800;
+    for (let i = 1; i <= 48; i++) {
+      const curT = dayStartEt + i * stepSec;
+      const curA = evalAlt(curT);
+      if (prevA < 0 && curA >= 0) {
+        let bLo = prevT;
+        let bHi = curT;
+        for (let b = 0; b < 14; b++) {
+          const mid = 0.5 * (bLo + bHi);
+          if (evalAlt(mid) < 0) bLo = mid;
+          else bHi = mid;
+        }
+        return 0.5 * (bLo + bHi);
+      }
+      prevT = curT;
+      prevA = curA;
+    }
+    return approxEt;
+  }
+
   computeLocalSolarDay(dateUtc, et, observer, eop, sunF, sunJ2000 = null) {
     const lat = observer.lat;
     const lon = observer.lon;

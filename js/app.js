@@ -73,6 +73,7 @@ const DEFAULT_FEATURES = {
   navagrahas: false,
   stars: true,
   celEq: true,
+  ayanaArc: true,
   skyGlow: true,
 };
 
@@ -101,6 +102,8 @@ const state = {
   playing: false,
   direction: 1, // +1 forward, -1 reverse
   speedSecPerSec: 86400, // synced per reference frame
+  sunriseLock: false,
+  sunriseStepAccum: 0,
   frameSpeeds: { ...DEFAULT_FRAME_SPEEDS },
   focusMode: 'overview',
   frameMode: 'geocentric', // 'geocentric' | 'heliocentric'
@@ -119,6 +122,7 @@ const state = {
   showNodes: DEFAULT_FEATURES.nodes,
   showStars: DEFAULT_FEATURES.stars,
   showCelEq: DEFAULT_FEATURES.celEq,
+  showAyanaArc: DEFAULT_FEATURES.ayanaArc,
   showSkyGlow: DEFAULT_FEATURES.skyGlow,
   observer: { ...OBSERVER_PRESETS[0] },
   geoAutoPoll: false,
@@ -375,16 +379,34 @@ function animate(nowMs) {
   state.lastFrameMs = nowMs;
 
   if (state.playing && !state.pendingEnsure) {
-    const nextEt = clampEt(state.et + state.direction * state.speedSecPerSec * dtSec);
-    if (state.spk.isCached(nextEt) && state.spk.isCached(nextEt - 14 * SEC_PER_DAY) && state.spk.isCached(nextEt + 14 * SEC_PER_DAY)) {
-      state.et = nextEt;
-      const calcBounds = (nowMs - state.lastBoundaryCalcMs) > 650;
-      const updateUi = (nowMs - state.lastUiUpdateMs) > 90;
-      refreshFrame(calcBounds, updateUi);
-      if (calcBounds) state.lastBoundaryCalcMs = nowMs;
-      if (updateUi) state.lastUiUpdateMs = nowMs;
+    if (state.sunriseLock && state.engine) {
+      state.sunriseStepAccum += dtSec * 10; // 10 sunrises per second
+      if (state.sunriseStepAccum >= 1) {
+        const stepDays = Math.min(3, Math.floor(state.sunriseStepAccum));
+        state.sunriseStepAccum -= stepDays;
+        const approxNext = clampEt(state.et + state.direction * stepDays * SEC_PER_DAY);
+        if (state.spk.isCached(approxNext) && state.spk.isCached(approxNext - 2 * SEC_PER_DAY) && state.spk.isCached(approxNext + 2 * SEC_PER_DAY)) {
+          state.et = state.engine.findGeometricSunriseEt(approxNext, state.observer);
+          const calcBounds = (nowMs - state.lastBoundaryCalcMs) > 650;
+          const updateUi = (nowMs - state.lastUiUpdateMs) > 90;
+          refreshFrame(calcBounds, updateUi);
+          if (calcBounds) state.lastBoundaryCalcMs = nowMs;
+          if (updateUi) state.lastUiUpdateMs = nowMs;
+        }
+        ensureWindowAround(approxNext + state.direction * 30 * SEC_PER_DAY);
+      }
+    } else {
+      const nextEt = clampEt(state.et + state.direction * state.speedSecPerSec * dtSec);
+      if (state.spk.isCached(nextEt) && state.spk.isCached(nextEt - 14 * SEC_PER_DAY) && state.spk.isCached(nextEt + 14 * SEC_PER_DAY)) {
+        state.et = nextEt;
+        const calcBounds = (nowMs - state.lastBoundaryCalcMs) > 650;
+        const updateUi = (nowMs - state.lastUiUpdateMs) > 90;
+        refreshFrame(calcBounds, updateUi);
+        if (calcBounds) state.lastBoundaryCalcMs = nowMs;
+        if (updateUi) state.lastUiUpdateMs = nowMs;
+      }
+      ensureWindowAround(nextEt);
     }
-    ensureWindowAround(nextEt);
   }
 
   if (state.scene) {
@@ -753,6 +775,7 @@ function restoreLocationPreferences() {
         if (typeof f.navagrahas === 'boolean') state.showNavagrahas = f.navagrahas;
         if (typeof f.stars === 'boolean') state.showStars = f.stars;
         if (typeof f.celEq === 'boolean') state.showCelEq = f.celEq;
+        if (typeof f.ayanaArc === 'boolean') state.showAyanaArc = f.ayanaArc;
         if (typeof f.skyGlow === 'boolean') state.showSkyGlow = f.skyGlow;
         if (typeof f.topocentric === 'boolean') state.topocentric = f.topocentric;
         if (f.ayanamsa && AYANAMSA_SYSTEMS[f.ayanamsa]) state.ayanamsa = f.ayanamsa;
@@ -945,6 +968,7 @@ function saveFeaturePreferences() {
       navagrahas: state.showNavagrahas,
       stars: state.showStars,
       celEq: state.showCelEq,
+      ayanaArc: state.showAyanaArc,
       skyGlow: state.showSkyGlow,
       topocentric: state.topocentric,
       ayanamsa: state.ayanamsa,
@@ -963,6 +987,7 @@ function applyFeatureTogglesToUI() {
   setNodesVisibleUI(state.showNodes, false);
   setStarsVisibleUI(state.showStars, false);
   setCelEqVisibleUI(state.showCelEq, false);
+  setAyanaArcVisibleUI(state.showAyanaArc, false);
   setSkyGlowVisibleUI(state.showSkyGlow, false);
   if (state.scene) state.scene.setNavagrahasVisible(state.showNavagrahas);
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = state.showNavagrahas;
@@ -976,15 +1001,39 @@ function applyFeatureTogglesToUI() {
   if (state.scene) state.scene.setFrameMode(state.frameMode);
 }
 
+function syncAyanaTimelapseBtn() {
+  const btn = $('btn-watch-ayanam');
+  if (!btn) return;
+  const active = state.playing && state.sunriseLock && state.frameMode === 'horizon';
+  btn.textContent = active ? 'Pause Sunrise ⏸' : 'Watch at Sunrise ▶';
+}
+
 function setSpeedUI(val, rememberForFrame = true) {
+  if (String(val) === 'sunrise') {
+    state.sunriseLock = true;
+    state.sunriseStepAccum = 0;
+    if (rememberForFrame) {
+      state.frameSpeeds[state.frameMode] = 'sunrise';
+    }
+    if ($('speed-select')) $('speed-select').value = 'sunrise';
+    if ($('m-speed-select')) $('m-speed-select').value = 'sunrise';
+    if (rememberForFrame && state.engine && state.spk.isCached(state.et)) {
+      state.et = state.engine.findGeometricSunriseEt(state.et, state.observer);
+      refreshFrame(true, true);
+    }
+    syncAyanaTimelapseBtn();
+    return;
+  }
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return;
+  state.sunriseLock = false;
   state.speedSecPerSec = num;
   if (rememberForFrame) {
     state.frameSpeeds[state.frameMode] = num;
   }
   if ($('speed-select')) $('speed-select').value = String(num);
   if ($('m-speed-select')) $('m-speed-select').value = String(num);
+  syncAyanaTimelapseBtn();
 }
 
 function syncFrameModeUI() {
@@ -1038,6 +1087,7 @@ async function resetFeatureToggles() {
   state.showNavagrahas = DEFAULT_FEATURES.navagrahas;
   state.showStars = DEFAULT_FEATURES.stars;
   state.showCelEq = DEFAULT_FEATURES.celEq;
+  state.showAyanaArc = DEFAULT_FEATURES.ayanaArc;
   state.showSkyGlow = DEFAULT_FEATURES.skyGlow;
   applyFeatureTogglesToUI();
   saveFeaturePreferences();
@@ -1133,6 +1183,15 @@ function setCelEqVisibleUI(visible, persist = true) {
   if (state.scene) state.scene.setCelestialEquatorVisible(show);
   if ($('chk-cel-eq-pop')) $('chk-cel-eq-pop').checked = show;
   if ($('chk-cel-eq-panel')) $('chk-cel-eq-panel').checked = show;
+  if (persist) saveFeaturePreferences();
+}
+
+function setAyanaArcVisibleUI(visible, persist = true) {
+  const show = Boolean(visible);
+  state.showAyanaArc = show;
+  if (state.scene) state.scene.setAyanaArcVisible(show);
+  if ($('chk-ayana-arc-pop')) $('chk-ayana-arc-pop').checked = show;
+  if ($('chk-ayana-arc-panel')) $('chk-ayana-arc-panel').checked = show;
   if (persist) saveFeaturePreferences();
 }
 
@@ -1466,6 +1525,7 @@ function setPlaying(play) {
   const icon = play ? '⏸' : '▶';
   $('btn-play').textContent = icon;
   $('m-btn-play').textContent = icon;
+  syncAyanaTimelapseBtn();
   if (!play) refreshFrame(true, true);
 }
 
@@ -1517,6 +1577,20 @@ function bindEvents() {
   });
   $('btn-open-sky-dome')?.addEventListener('click', () => {
     setFrameModeUI(state.frameMode === 'horizon' ? 'geocentric' : 'horizon', true);
+  });
+  $('btn-watch-ayanam')?.addEventListener('click', async () => {
+    if (state.playing && state.sunriseLock && state.frameMode === 'horizon') {
+      setPlaying(false);
+      return;
+    }
+    if (state.frameMode !== 'horizon') {
+      await setFrameModeUI('horizon', true);
+    }
+    if (!state.showAyanaArc) setAyanaArcVisibleUI(true, false);
+    state.direction = 1;
+    if ($('btn-reverse')) $('btn-reverse').textContent = 'Fwd';
+    setSpeedUI('sunrise', true);
+    setPlaying(true);
   });
 
   // Mode pills (desktop + mobile)
@@ -1593,6 +1667,8 @@ function bindEvents() {
   $('chk-stars-panel')?.addEventListener('change', (e) => setStarsVisibleUI(e.target.checked));
   $('chk-cel-eq-pop')?.addEventListener('change', (e) => setCelEqVisibleUI(e.target.checked));
   $('chk-cel-eq-panel')?.addEventListener('change', (e) => setCelEqVisibleUI(e.target.checked));
+  $('chk-ayana-arc-pop')?.addEventListener('change', (e) => setAyanaArcVisibleUI(e.target.checked));
+  $('chk-ayana-arc-panel')?.addEventListener('change', (e) => setAyanaArcVisibleUI(e.target.checked));
   $('chk-sky-glow-pop')?.addEventListener('change', (e) => { setSkyGlowVisibleUI(e.target.checked); refreshFrame(false, true); });
   $('chk-sky-glow-panel')?.addEventListener('change', (e) => { setSkyGlowVisibleUI(e.target.checked); refreshFrame(false, true); });
   document.querySelectorAll('[data-features-reset]').forEach((btn) => {
@@ -1695,9 +1771,14 @@ function bindEvents() {
 
   // Step buttons (days & Tithis)
   document.querySelectorAll('[data-step-days]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       setPlaying(false);
-      jumpToEt(state.et + Number(btn.dataset.stepDays) * SEC_PER_DAY);
+      const target = clampEt(state.et + Number(btn.dataset.stepDays) * SEC_PER_DAY);
+      await ensureWindowAround(target);
+      const finalEt = (state.sunriseLock && state.engine)
+        ? state.engine.findGeometricSunriseEt(target, state.observer)
+        : target;
+      await jumpToEt(finalEt);
     });
   });
 
@@ -1907,12 +1988,16 @@ function bindEvents() {
     if (e.code === 'Space') {
       e.preventDefault();
       setPlaying(!state.playing);
-    } else if (e.code === 'ArrowRight') {
+    } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
       setPlaying(false);
-      jumpToEt(state.et + SEC_PER_DAY);
-    } else if (e.code === 'ArrowLeft') {
-      setPlaying(false);
-      jumpToEt(state.et - SEC_PER_DAY);
+      const dir = e.code === 'ArrowRight' ? 1 : -1;
+      const target = clampEt(state.et + dir * SEC_PER_DAY);
+      ensureWindowAround(target).then(() => {
+        const finalEt = (state.sunriseLock && state.engine)
+          ? state.engine.findGeometricSunriseEt(target, state.observer)
+          : target;
+        jumpToEt(finalEt);
+      });
     }
   });
 }

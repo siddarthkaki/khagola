@@ -157,6 +157,13 @@
             </label>
           </div>
           <div class="control-row toggle-sky-only" style="margin-top:6px;">
+            <span class="muted-small" data-deva="अयनम् (Solstice Arc)" data-iast="ayanam (solstice arc)">ayanam (solstice arc)</span>
+            <label class="toggle-check">
+              <input id="chk-ayana-arc-pop" type="checkbox" checked />
+              <span>Show</span>
+            </label>
+          </div>
+          <div class="control-row toggle-sky-only" style="margin-top:6px;">
             <span class="muted-small" data-deva="सन्ध्या (Day / Night Sky)" data-iast="sandhyā (day / night sky)">sandhyā (day / night sky)</span>
             <label class="toggle-check">
               <input id="chk-sky-glow-pop" type="checkbox" checked />
@@ -250,6 +257,7 @@
               <option value="604800">1 wk / s</option>
               <option value="2592000">1 mo / s</option>
               <option value="31557600">1 yr / s (Nodes)</option>
+              <option value="sunrise">☀ 10 d / s (Sunrise)</option>
             </select>
           </div>
           <div class="step-group">
@@ -489,6 +497,10 @@
                 <span id="val-hor-sky-phase" class="ayana-v">—</span>
               </div>
             </div>
+            <div class="control-row" style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,0.07);">
+              <span class="muted-small" data-deva="उत्तरायणम् • दक्षिणायनम्" data-iast="uttarāyaṇam / dakṣiṇāyanam">uttarāyaṇam / dakṣiṇāyanam</span>
+              <button type="button" id="btn-watch-ayanam" class="chip-btn accent" title="Switch to Sky mode and step day-by-day at local sunrise to watch sūryaḥ march north and south along the Eastern horizon">Watch at Sunrise ▶</button>
+            </div>
           </article>
 
         </section>
@@ -613,6 +625,7 @@
                 <option value="604800">1 wk / s</option>
                 <option value="2592000">1 mo / s</option>
                 <option value="31557600">1 yr / s</option>
+                <option value="sunrise">☀ 10 d / s (Sunrise)</option>
               </select>
               <button id="m-btn-now" class="chip-btn accent">Now</button>
             </div>
@@ -713,6 +726,13 @@
               <span class="muted-small" data-deva="ध्रुवः • नाडीवृत्तम्" data-iast="dhruvaḥ &amp; nāḍīvṛttam">dhruvaḥ &amp; nāḍīvṛttam</span>
               <label class="toggle-check">
                 <input id="chk-cel-eq-panel" type="checkbox" checked />
+                <span>Show</span>
+              </label>
+            </div>
+            <div class="control-row toggle-sky-only" style="margin-top:6px;">
+              <span class="muted-small" data-deva="अयनम् (Solstice Arc)" data-iast="ayanam (solstice arc)">ayanam (solstice arc)</span>
+              <label class="toggle-check">
+                <input id="chk-ayana-arc-panel" type="checkbox" checked />
                 <span>Show</span>
               </label>
             </div>

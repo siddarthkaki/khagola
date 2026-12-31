@@ -488,8 +488,10 @@ export class PlanetariumScene {
     this.showNakAsterisms = true;
     this.showNavagrahas = false;
     this.showCelestialEquator = true;
+    this.showAyanaArc = true;
     this.showSkyGlow = true;
     this.lastPoleHemi = null;
+    this.lastAyanaLabelTxt = '';
 
     this.cameraTargetGoal = null;
     this.cameraPosGoal = null;
@@ -1169,6 +1171,11 @@ export class PlanetariumScene {
   setCelestialEquatorVisible(visible) {
     this.showCelestialEquator = Boolean(visible);
     if (this.horizonPoleEqGroup) this.horizonPoleEqGroup.visible = this.showCelestialEquator;
+  }
+
+  setAyanaArcVisible(visible) {
+    this.showAyanaArc = Boolean(visible);
+    if (this.horizonAyanaGroup) this.horizonAyanaGroup.visible = this.showAyanaArc;
   }
 
   setSkyGlowVisible(visible) {
@@ -1931,6 +1938,77 @@ export class PlanetariumScene {
     });
     this.horizonPoleEqGroup.add(this.horizonPoleLabel);
     this.horizonGroup.add(this.horizonPoleEqGroup);
+
+    // 8. Eastern Horizon ayanam (uttarāyaṇam / dakṣiṇāyanam) Solstice Sunrise Bracket & Live Direction Arrow
+    this.horizonAyanaGroup = new THREE.Group();
+    this.horizonAyanaGroup.visible = this.showAyanaArc;
+
+    const aySegs = 48;
+    const ayArcGeo = new THREE.BufferGeometry();
+    ayArcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((aySegs + 1) * 3), 3));
+    this.horizonAyanaArc = new THREE.Line(
+      ayArcGeo,
+      new THREE.LineBasicMaterial({ color: 0xf6b94c, transparent: true, opacity: 0.78 })
+    );
+    this.horizonAyanaGroup.add(this.horizonAyanaArc);
+
+    const ayCapGeo = new THREE.BufferGeometry();
+    ayCapGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 3), 3));
+    this.horizonAyanaCaps = new THREE.LineSegments(
+      ayCapGeo,
+      new THREE.LineBasicMaterial({ color: 0xffd269, transparent: true, opacity: 0.85 })
+    );
+    this.horizonAyanaGroup.add(this.horizonAyanaCaps);
+
+    this.horizonAyanaJunLabel = createLabelSprite('Jun Solstice', {
+      color: 'rgba(255, 214, 128, 0.86)',
+      bg: null,
+      border: null,
+      fontSize: 14,
+      scale: 0.64,
+    });
+    this.horizonAyanaDecLabel = createLabelSprite('Dec Solstice', {
+      color: 'rgba(255, 214, 128, 0.86)',
+      bg: null,
+      border: null,
+      fontSize: 14,
+      scale: 0.64,
+    });
+    this.horizonAyanaGroup.add(this.horizonAyanaJunLabel, this.horizonAyanaDecLabel);
+
+    // Subtle radial sightline from inner horizon to today's sunrise azimuth on the outer bracket
+    this.horizonAyanaSpoke = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xffd269, dashSize: 0.16, gapSize: 0.12, transparent: true, opacity: 0.58 })
+    );
+    this.horizonAyanaGroup.add(this.horizonAyanaSpoke);
+
+    // Directional chevron arrow on the outer Eastern horizon bracket (points N in uttarāyaṇam, S in dakṣiṇāyanam)
+    this.horizonAyanaMarker = new THREE.Group();
+    const arrowShape = new THREE.Shape();
+    arrowShape.moveTo(0.24, 0);
+    arrowShape.lineTo(-0.14, 0.15);
+    arrowShape.lineTo(-0.06, 0);
+    arrowShape.lineTo(-0.14, -0.15);
+    arrowShape.closePath();
+    const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+    arrowGeo.rotateX(-Math.PI / 2); // lay flat in X-Z horizon plane, pointing along +X
+    this.horizonAyanaArrow = new THREE.Mesh(
+      arrowGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffd269, side: THREE.DoubleSide })
+    );
+    this.horizonAyanaMarker.add(this.horizonAyanaArrow);
+    this.horizonAyanaGroup.add(this.horizonAyanaMarker);
+
+    this.horizonAyanaLabel = createLabelSprite('uttarāyaṇam ↑ N', {
+      color: '#ffe08a',
+      bg: 'rgba(28, 20, 8, 0.86)',
+      border: 'rgba(246, 185, 76, 0.58)',
+      fontSize: 17,
+      scale: 0.80,
+    });
+    this.horizonAyanaGroup.add(this.horizonAyanaLabel);
+    this.horizonGroup.add(this.horizonAyanaGroup);
   }
 
   setFrameMode(mode) {
@@ -2395,6 +2473,7 @@ export class PlanetariumScene {
       updateLabelSprite(this.horizonCelEqLabel, isDeva ? 'नाडीवृत्तम्' : 'nāḍīvṛttam', undefined, sc);
     }
     this.lastPoleHemi = null;
+    this.lastAyanaLabelTxt = '';
     this.lastLagnaLabelTxt = '';
   }
 
@@ -2415,6 +2494,9 @@ export class PlanetariumScene {
       this.horizonLagnaLabel,
       this.horizonPoleLabel,
       this.horizonCelEqLabel,
+      this.horizonAyanaJunLabel,
+      this.horizonAyanaDecLabel,
+      this.horizonAyanaLabel,
     ].forEach((s) => s && applyLabelSpriteScale(s, sc));
     if (this.horizonCardinalLabels) {
       this.horizonCardinalLabels.forEach((c) => applyLabelSpriteScale(c.sprite, sc));
@@ -2451,6 +2533,9 @@ export class PlanetariumScene {
     if (this.horizonLagnaLabel) this.horizonLagnaLabel.visible = visible;
     if (this.horizonPoleLabel) this.horizonPoleLabel.visible = visible;
     if (this.horizonCelEqLabel) this.horizonCelEqLabel.visible = visible;
+    if (this.horizonAyanaJunLabel) this.horizonAyanaJunLabel.visible = visible;
+    if (this.horizonAyanaDecLabel) this.horizonAyanaDecLabel.visible = visible;
+    if (this.horizonAyanaLabel) this.horizonAyanaLabel.visible = visible;
     if (this.horizonCardinalLabels) {
       this.horizonCardinalLabels.forEach((c) => { c.sprite.visible = visible; });
     }
@@ -2933,7 +3018,76 @@ export class PlanetariumScene {
         }
       }
 
-      // 8. Subtle Day / Twilight (sandhyā) / Night atmospheric dome color & gentle daytime star fade
+      // 8. Eastern Horizon ayanam (uttarāyaṇam / dakṣiṇāyanam) Solstice Sunrise Bracket & Live Direction Arrow
+      if (this.horizonAyanaGroup) {
+        const epsRad = snap.obliquityDeg * DEG2RAD;
+        const sinEps = Math.sin(epsRad);
+        const maxSinAmp = Math.abs(cosPhi) > 1e-4 ? sinEps / cosPhi : 2;
+        const validAyana = this.showAyanaArc && Math.abs(maxSinAmp) < 0.999;
+        this.horizonAyanaGroup.visible = validAyana;
+        if (validAyana) {
+          const R_AY = R_DOME + 0.24;
+          const maxTheta = Math.asin(maxSinAmp);
+          const ayPos = this.horizonAyanaArc.geometry.attributes.position;
+          const aySegs = 48;
+          for (let i = 0; i <= aySegs; i++) {
+            const th = -maxTheta + (i / aySegs) * (2 * maxTheta);
+            ayPos.setXYZ(i, Math.cos(th) * R_AY, 0.03, -Math.sin(th) * R_AY);
+          }
+          ayPos.needsUpdate = true;
+
+          // Solstice end-cap radial ticks at Jun (+maxTheta) and Dec (-maxTheta)
+          const capPos = this.horizonAyanaCaps.geometry.attributes.position;
+          const rCapIn = R_DOME + 0.04;
+          const rCapOut = R_DOME + 0.44;
+          const cM = Math.cos(maxTheta), sM = Math.sin(maxTheta);
+          capPos.setXYZ(0, cM * rCapIn,  0.03, -sM * rCapIn);
+          capPos.setXYZ(1, cM * rCapOut, 0.03, -sM * rCapOut);
+          capPos.setXYZ(2, cM * rCapIn,  0.03,  sM * rCapIn);
+          capPos.setXYZ(3, cM * rCapOut, 0.03,  sM * rCapOut);
+          capPos.needsUpdate = true;
+
+          const rCapLbl = R_DOME + 0.96;
+          this.horizonAyanaJunLabel.position.set(cM * rCapLbl, 0.24, -sM * rCapLbl);
+          this.horizonAyanaDecLabel.position.set(cM * rCapLbl, 0.24,  sM * rCapLbl);
+          this.horizonAyanaJunLabel.visible = this.showLabels;
+          this.horizonAyanaDecLabel.visible = this.showLabels;
+
+          // Today's sunrise azimuth on the Eastern horizon bracket
+          const sinDecToday = Math.sin(snap.sun.decDeg * DEG2RAD);
+          const sinAmpToday = Math.max(-maxSinAmp, Math.min(maxSinAmp, sinDecToday / cosPhi));
+          const curTheta = Math.asin(sinAmpToday);
+          const cT = Math.cos(curTheta), sT = Math.sin(curTheta);
+          const ayPt = new THREE.Vector3(cT * R_AY, 0.04, -sT * R_AY);
+          this.horizonAyanaMarker.position.copy(ayPt);
+
+          const isUttara = snap.sun.lonDeg >= 270 || snap.sun.lonDeg < 90;
+          // Tangent along Eastern horizon: North (+theta) = (-sin, 0, -cos); South (-theta) = (+sin, 0, +cos)
+          const tangent = isUttara
+            ? new THREE.Vector3(-sT, 0, -cT).normalize()
+            : new THREE.Vector3(sT, 0, cT).normalize();
+          this.horizonAyanaMarker.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), tangent);
+
+          this.horizonAyanaSpoke.geometry.setFromPoints([
+            new THREE.Vector3(cT * R_DOME_INNER, 0.025, -sT * R_DOME_INNER),
+            ayPt,
+          ]);
+          this.horizonAyanaSpoke.computeLineDistances();
+
+          const ayanaTxt = isUttara
+            ? (isDeva ? 'उत्तरायणम् ↑ N' : 'uttarāyaṇam ↑ N')
+            : (isDeva ? 'दक्षिणायनम् ↓ S' : 'dakṣiṇāyanam ↓ S');
+          if (this.lastAyanaLabelTxt !== ayanaTxt) {
+            updateLabelSprite(this.horizonAyanaLabel, ayanaTxt, undefined, this.labelScale);
+            this.lastAyanaLabelTxt = ayanaTxt;
+          }
+          const rAyLbl = R_AY + 0.82;
+          this.horizonAyanaLabel.position.set(cT * rAyLbl, 0.56, -sT * rAyLbl);
+          this.horizonAyanaLabel.visible = this.showLabels;
+        }
+      }
+
+      // 9. Subtle Day / Twilight (sandhyā) / Night atmospheric dome color & gentle daytime star fade
       if (this.horizonSkyShell && this.horizonSkyMat) {
         this.horizonSkyShell.visible = this.showSkyGlow;
         if (this.showSkyGlow) {
