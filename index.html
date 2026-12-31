@@ -160,7 +160,7 @@
           </div>
         </div>
       </div>
-      <button id="btn-share-link" class="icon-btn" title="Copy shareable permalink for current date, location &amp; view" aria-label="Copy shareable permalink URL">🔗</button>
+      <button id="btn-share-link" class="icon-btn" title="Copy shareable permalink for current date, location, &amp; view" aria-label="Copy shareable permalink URL">🔗</button>
       <button id="btn-open-glossary" class="icon-btn" title="Glossary — look up jyotiṣa-siddhāntaḥ terms" aria-label="Open searchable glossary">?</button>
       <button id="btn-sidebar-toggle" class="icon-btn desktop-only" title="Toggle Inspector Panel" aria-label="Toggle Inspector Panel">☰</button>
     </div>
@@ -470,7 +470,7 @@
 
           <div class="section-intro">
             <strong>rāhuḥ ☊</strong> (Ascending Node) and <strong>ketuḥ ☋</strong> (Descending Node) are the two <em>chāyāgrahau</em> (shadow grahas) — the exact geometric points where the Moon’s ~5.14° tilted orbit intersects the Earth–Sun Ecliptic plane:
-            <code>n̂ = (ĥ<sub>ecl</sub> × ĥ<sub>moon</sub>) / ‖…‖</code>.
+            <code>n̂ = (ĥ<sub>ecl</sub> × ĥ<sub>moon</sub>) / |ĥ<sub>ecl</sub> × ĥ<sub>moon</sub>|</code>.
           </div>
 
           <div class="control-box">
@@ -767,7 +767,7 @@
               <li><strong>tithiḥ (तिथिः) —</strong> Synodic lunar phase angle <code>(λ☽ − λ☉) mod 360°</code> divided into 30 segments of 12° each (15 śuklapakṣaḥ waxing + 15 kṛṣṇapakṣaḥ waning). Because it is a <em>difference</em> of longitudes, tithiḥ is <strong>independent of ayanāṁśaḥ</strong>!</li>
               <li><strong>vāsaraḥ (वासरः) —</strong> The Vedic weekday runs from <strong>local sunrise to the next local sunrise</strong>, not midnight-to-midnight. Before dawn, the traditional day still belongs to the previous vāsaraḥ.</li>
               <li><strong>nakṣatram (नक्षत्रम्) —</strong> The Moon’s sidereal position among 27 equal stellar mansions of <code>13°20′</code> (each split into 4 pādāḥ of <code>3°20′</code>), anchored to background stars like citrā (Spica at 180°).</li>
-              <li><strong>yogaḥ (योगः) —</strong> The combined sidereal longitude <code>(λ☉ + λ☽) mod 360°</code> divided into 27 arcs of <code>13°20′</code>, measuring the joint luni-solar progression around the zodiac.</li>
+              <li><strong>yogaḥ (योगः) —</strong> The combined sidereal longitude <code>(λ☉ + λ☽) mod 360°</code> divided into 27 arcs of <code>13°20′</code>, measuring the joint luni-solar progression around the ecliptic.</li>
               <li><strong>karaṇam (करणम्) —</strong> Half of a tithiḥ — every <code>6°</code> of Moon–Sun elongation (60 karaṇāni per synodic month — 4 fixed <em>sthiram</em> + 7 movable <em>caram</em> cycling 8 times).</li>
             </ul>
           </div>
@@ -799,7 +799,7 @@
             <h3>ayanāṁśaḥ — nirayanam vs. sāyanam</h3>
             <p>
               Earth’s rotational axis wobbles like a top over a ~25,772-year cycle (<em>axial precession</em>), shifting the Vernal Equinox (0° sāyanam / Tropical) westward by ~50.3″ per year relative to the distant stars.
-              Traditional jyotiṣam uses the star-fixed <strong>Sidereal (nirayanam)</strong> zodiac; the ~24.2° gap between the Vernal Equinox and Sidereal 0° meṣaḥ / aśvinī is the <strong>ayanāṁśaḥ</strong>.
+              Traditional jyotiṣam uses the star-fixed <strong>Sidereal (nirayanam)</strong> ecliptic; the ~24.2° gap between the Vernal Equinox and Sidereal 0° meṣaḥ / aśvinī is the <strong>ayanāṁśaḥ</strong>.
               Toggle <em>Lahiri</em> vs. <em>Tropical</em> in the <strong>Time &amp; Location</strong> tab to see the entire 27-nakṣatram sphere rotate!
             </p>
           </div>
@@ -831,8 +831,8 @@
               <div><strong>nakṣatram (0–26) —</strong> ⌊λ☽<sub>nir</sub> / 13°20′⌋, &nbsp; pādaḥ = ⌊rem / 3°20′⌋ + 1</div>
               <div><strong>yogaḥ (0–26) —</strong> ⌊((λ☉<sub>nir</sub> + λ☽<sub>nir</sub>) mod 360°) / 13°20′⌋</div>
               <div><strong>vāsaraḥ &amp; sūryodayaḥ —</strong> sin h☉ = sin φ·sin δ☉ + cos φ·cos δ☉·cos H = sin(−0.8333°)</div>
-              <div><strong>True rāhuḥ ☊ / ketuḥ ☋ —</strong> h⃗ = r⃗☽ × v⃗☽, &nbsp; n̂<sub>rāhu</sub> = (ẑ<sub>ecl</sub> × ĥ) / ‖ẑ<sub>ecl</sub> × ĥ‖, &nbsp; n̂<sub>ketu</sub> = −n̂<sub>rāhu</sub></div>
-              <div><strong>WGS-84 Parallax —</strong> r⃗<sub>topo</sub> = r⃗<sub>geo</sub> − R<sub>ecl</sub>(GAST, ε)·r⃗<sub>ECEF</sub>(φ, λ<sub>obs</sub>)</div>
+              <div><strong>True rāhuḥ ☊ / ketuḥ ☋ —</strong> <b>h</b> = <b>r</b><sub>☽</sub> × <b>v</b><sub>☽</sub>, &nbsp; n̂<sub>rāhu</sub> = (ẑ<sub>ecl</sub> × ĥ) / |ẑ<sub>ecl</sub> × ĥ|, &nbsp; n̂<sub>ketu</sub> = −n̂<sub>rāhu</sub></div>
+              <div><strong>WGS-84 Parallax —</strong> <b>r</b><sub>topo</sub> = <b>r</b><sub>geo</sub> − R<sub>ecl</sub>(GAST, ε)·<b>r</b><sub>ECEF</sub>(φ, λ<sub>obs</sub>)</div>
             </div>
             <p class="muted-small" style="margin-top:6px">
               Planetary positions are computed directly from the loaded NASA SPICE ephemeris kernel with apparent light-time &amp; stellar aberration corrections and IAU precession &amp; nutation.

@@ -7,11 +7,11 @@
  */
 
 export const GLOSSARY_CATEGORIES = Object.freeze([
-  { id: 'all',       label: 'All' },
-  { id: 'panchanga', label: 'pañcāṅgam' },
-  { id: 'nodes',     label: 'Nodes & Eclipses' },
-  { id: 'sky',       label: 'Sky & ayanāṁśaḥ' },
-  { id: 'siddhanta', label: 'siddhāntaḥ & SPICE' },
+  { id: 'all',       label: 'All',                deva: 'All' },
+  { id: 'panchanga', label: 'pañcāṅgam',          deva: 'पञ्चाङ्गम्' },
+  { id: 'nodes',     label: 'navagrahāḥ',         deva: 'नवग्रहाः' },
+  { id: 'sky',       label: 'ayanāṁśaḥ & rāśayaḥ', deva: 'अयनांशः • राशयः' },
+  { id: 'siddhanta', label: 'siddhāntaḥ',         deva: 'सिद्धान्तः' },
 ]);
 
 export const GLOSSARY_TERMS = Object.freeze([
@@ -101,7 +101,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     cat: 'panchanga',
     focus: 'nakshatra',
     keywords: 'pada quarter charana 3 20 navamsa',
-    def: 'One quarter of a nakṣatram (3°20′ of sidereal longitude; 108 pādāḥ across the 360° zodiac). Each rāśiḥ (30°) spans exactly 9 pādāḥ (2.25 nakṣatrāṇi).',
+    def: 'One quarter of a nakṣatram (3°20′ of sidereal longitude; 108 pādāḥ across the 360° ecliptic). Each rāśiḥ (30°) spans exactly 9 pādāḥ (2.25 nakṣatrāṇi).',
   },
   {
     term: 'yogatārā',
@@ -127,6 +127,46 @@ export const GLOSSARY_TERMS = Object.freeze([
     keywords: 'karana half tithi 6 degrees bava balava vishti bhadra naga shakuni',
     def: 'Half of a tithiḥ (6° of Moon–Sun elongation; 60 per synodic month). Consists of 4 fixed (sthiram) karaṇāni around amāvāsyā and 7 movable (caram) karaṇāni cycling 8 times.',
   },
+  {
+    term: 'cāndramāsaḥ',
+    deva: 'चान्द्रमासः',
+    cat: 'panchanga',
+    focus: 'overview',
+    keywords: 'chandramasa masa lunar month chaitra vaishakha jyeshtha margashirsha pausha phalguna',
+    def: 'A luni-solar month (caitraḥ through phālgunaḥ), named after the solar rāśiḥ entered by the Sun during the synodic month from one amāvāsyā to the next.',
+  },
+  {
+    term: 'amāntaḥ & pūrṇimāntaḥ',
+    deva: 'अमान्तः • पूर्णिमान्तः',
+    cat: 'panchanga',
+    focus: 'overview',
+    keywords: 'amanta purnimanta lunar month tradition north south india krishna paksha',
+    def: 'The two classical lunar-month conventions. In amāntaḥ (South & West India), each month ends on amāvāsyā. In pūrṇimāntaḥ (North India), each month ends on pūrṇimā, so kṛṣṇapakṣaḥ carries the next month’s name.',
+  },
+  {
+    term: 'adhikamāsaḥ',
+    deva: 'अधिकमासः',
+    cat: 'panchanga',
+    focus: 'overview',
+    keywords: 'adhikamasa adhika masa leap month purushottama malamasa intercalary sankranti',
+    def: 'An intercalary leap lunar month occurring roughly every 32.5 months whenever two consecutive amāvāsye fall inside the same solar rāśiḥ (zero solar saṅkrāntiḥ crossings), keeping the lunar calendar aligned with the solar year.',
+  },
+  {
+    term: 'ṛtuḥ',
+    deva: 'ऋतुः',
+    cat: 'panchanga',
+    focus: 'overview',
+    keywords: 'ritu season vasanta grishma varsha sharat hemanta shishira six seasons',
+    def: 'One of the six classical two-month Vedic seasons — vasantaḥ (Spring), grīṣmaḥ (Summer), varṣā (Monsoon), śarat (Autumn), hemantaḥ (Pre-winter), and śiśiraḥ (Winter).',
+  },
+  {
+    term: 'saṁvatsaraḥ',
+    deva: 'संवत्सरः',
+    cat: 'panchanga',
+    focus: 'overview',
+    keywords: 'samvatsara 60 year cycle prabhava parabhava shaka vikrama ugadi',
+    def: 'A year in the traditional 60-year prabhavādi cycle (prabhavaḥ through akṣayaḥ), advancing at caitra śukla pratipadā alongside the Śaka and Vikrama calendar eras.',
+  },
 
   // --- Nodes & Eclipses ---
   {
@@ -135,7 +175,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     cat: 'nodes',
     focus: 'nodes',
     keywords: 'rahu ascending north lunar node eclipse intersection',
-    def: 'The Lunar Ascending Node — the exact geometric point where the Moon’s ~5.14°-tilted orbital plane pierces the Ecliptic moving south-to-north. Computed as n̂ = (ẑ_ecl × ĥ_moon) / ‖…‖.',
+    def: 'The Lunar Ascending Node — the exact geometric point where the Moon’s ~5.14°-tilted orbital plane pierces the Ecliptic moving south-to-north. Computed as n̂ = (ẑ_ecl × ĥ_moon) / |ẑ_ecl × ĥ_moon|.',
   },
   {
     term: 'ketuḥ (☋)',
@@ -151,7 +191,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     cat: 'nodes',
     focus: 'nodes',
     keywords: 'pata node intersection retrograde 18.6 years nodal regression',
-    def: 'Classical siddhāntaḥ term for an orbital node (intersection of two orbital planes). Due to solar gravitational torque, the Moon’s nodal line regresses clockwise (retrograde) around the zodiac once every 18.61 years.',
+    def: 'Classical siddhāntaḥ term for an orbital node (intersection of two orbital planes). Due to solar gravitational torque, the Moon’s nodal line regresses clockwise (retrograde) around the ecliptic once every 18.61 years.',
   },
   {
     term: 'sphuṭaḥ vs. madhyamaḥ',
@@ -159,7 +199,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     cat: 'nodes',
     focus: 'nodes',
     keywords: 'sphuta madhyama true mean osculating node equation of center',
-    def: 'sphuṭaḥ denotes the true instantaneous position (e.g., True rāhuḥ from SPICE r⃗ × v⃗), whereas madhyamaḥ denotes the smooth uniform-rate mean motion (Mean rāhuḥ, differing from True by up to ~1.7°).',
+    def: 'sphuṭaḥ denotes the true instantaneous position (e.g., True rāhuḥ from SPICE r × v), whereas madhyamaḥ denotes the smooth uniform-rate mean motion (Mean rāhuḥ, differing from True by up to ~1.7°).',
   },
   {
     term: 'sūryagrahaṇam',
@@ -193,14 +233,46 @@ export const GLOSSARY_TERMS = Object.freeze([
     keywords: 'lambana nati parallax topocentric wgs84 eclipse visibility',
     def: 'Classical siddhāntaḥ terms for observer parallax in ecliptic longitude (lambanam) and latitude (natiḥ). Because the Moon is only ~60 Earth radii away, surface position shifts its apparent sky direction by up to ~1°.',
   },
+  {
+    term: 'navagrahāḥ (pañcatārāgrahāḥ)',
+    deva: 'नवग्रहाः (पञ्चताराग्रहाः)',
+    cat: 'nodes',
+    focus: 'overview',
+    keywords: 'navagraha graha nine planets budha shukra mangala brihaspati shani mercury venus mars jupiter saturn',
+    def: 'The nine classical celestial bodies of jyotiṣam — sūryaḥ (Sun), candraḥ (Moon), the five visible star-planets (pañcatārāgrahāḥ — budhaḥ, śukraḥ, maṅgalaḥ, bṛhaspatiḥ, śaniḥ), and the two lunar nodes (rāhuḥ ☊ and ketuḥ ☋).',
+  },
+  {
+    term: 'vakrī (vakragatiḥ)',
+    deva: 'वक्री • वक्रगतिः',
+    cat: 'nodes',
+    focus: 'overview',
+    keywords: 'vakri vakragati retrograde backward motion overtaking sighra epicycle loop',
+    def: 'Apparent retrograde (westward) motion of a planet against the background stars (negative geocentric longitude speed). It arises from relative orbital motion as a faster inner planet (Earth for Mars/Jupiter/Saturn, or Mercury/Venus for Earth) sweeps past a slower outer planet, swinging the observer’s line of sight backward (modeled in sūrya-siddhāntaḥ via the śīghra epicycle).',
+  },
+  {
+    term: 'astaḥ (astamayaḥ)',
+    deva: 'अस्तः • अस्तमयः',
+    cat: 'nodes',
+    focus: 'overview',
+    keywords: 'asta astamaya astamita combust combustion glare heliacal setting maudhya',
+    def: 'Planetary combustion (heliacal setting) — when a planet passes close enough to the Sun to disappear in solar glare. Evaluated using sūrya-siddhāntaḥ Chapter 9 (udayāstādhikāraḥ) angular thresholds (8°–17° depending on planet and direct vs. vakrī motion).',
+  },
+  {
+    term: 'grahayutiḥ',
+    deva: 'ग्रहयुतिः',
+    cat: 'nodes',
+    focus: 'overview',
+    keywords: 'grahayuti yuti conjunction close approach planets alignment',
+    def: 'A close planetary conjunction in which two grahau share nearly the same ecliptic longitude (flagged in khagolaḥ when within 3° separation).',
+  },
 
-  // --- Sky, Zodiac & ayanāṁśaḥ ---
+  // --- Sky, rāśicakram & ayanāṁśaḥ ---
   {
     term: 'krāntivṛttam',
     deva: 'क्रान्तिवृत्तम्',
     cat: 'sky',
     focus: 'overview',
-    keywords: 'krantivritta ecliptic plane sun apparent path zodiac',
+    keywords: 'krantivritta ecliptic plane sun apparent path',
     def: 'The Ecliptic — the apparent annual path of the Sun on the celestial sphere (equivalently, Earth’s orbital plane around the Sun), inclined ~23.44° to the celestial equator.',
   },
   {
@@ -208,8 +280,8 @@ export const GLOSSARY_TERMS = Object.freeze([
     deva: 'राशिः',
     cat: 'sky',
     focus: 'nakshatra',
-    keywords: 'rashi sign zodiac 12 30 degrees mesha vrishabha makara meena',
-    def: 'One of 12 equal 30° sidereal zodiac sectors along the Ecliptic (meṣaḥ through mīnaḥ). The Sun spends ~1 month per rāśiḥ; the Moon spends ~2.25 days per rāśiḥ.',
+    keywords: 'rashi rashichakra sector 12 30 degrees mesha vrishabha makara meena',
+    def: 'One of 12 equal 30° sidereal sectors along the Ecliptic (meṣaḥ through mīnaḥ, together forming the rāśicakram). The Sun spends ~1 month per rāśiḥ; the Moon spends ~2.25 days per rāśiḥ.',
   },
   {
     term: 'ayanāṁśaḥ',
@@ -220,20 +292,20 @@ export const GLOSSARY_TERMS = Object.freeze([
     def: 'The accumulated angular offset (~24.2° today, increasing ~50.29″/yr) between the moving Tropical Vernal Equinox (0° sāyanam) and the star-fixed Sidereal zero-point (0° meṣaḥ / aśvinī) caused by Earth’s 25,772-year axial precession.',
   },
   {
-    term: 'nirayanam',
-    deva: 'निरयनम्',
+    term: 'nirayanam (Sidereal)',
+    deva: 'निरयनम् (Sidereal)',
     cat: 'sky',
     focus: 'nakshatra',
-    keywords: 'nirayana sidereal fixed stars zodiac',
-    def: 'The Sidereal reference frame fixed to distant background stars, λ_nir = (λ_say − ayanāṁśaḥ) mod 360°. Used for nakṣatrāṇi, rāśayaḥ, yogaḥ, and saṅkrāntiḥ in traditional jyotiṣam.',
+    keywords: 'nirayana sidereal fixed stars ecliptic',
+    def: 'Star-based longitude ("sidereal" means measured relative to the distant fixed stars; Sanskrit nir + ayanam, "without precession drift"). Computed as λ_nir = (λ_say − ayanāṁśaḥ) mod 360° so nakṣatrāṇi, rāśayaḥ, yogaḥ, and saṅkrāntiḥ remain anchored to the fixed stars.',
   },
   {
-    term: 'sāyanam',
-    deva: 'सायनम्',
+    term: 'sāyanam (Tropical)',
+    deva: 'सायनम् (Tropical)',
     cat: 'sky',
     focus: 'nakshatra',
     keywords: 'sayana tropical vernal equinox seasons',
-    def: 'The Tropical reference frame measured from the moving Vernal Equinox (vasantasampātaḥ, 0° sāyanam). Tied to Earth’s seasons (solstices and equinoxes).',
+    def: 'Season-based longitude ("tropical" comes from the solstices/turnings of the Sun; Sanskrit sa + ayanam, "with precession"). Measured from Earth’s moving Vernal Equinox (0° sāyanam) so equinoxes and solstices stay locked to Earth’s seasons while drifting ~50.29″/yr westward against the stars.',
   },
   {
     term: 'citrapakṣaḥ (Lahiri)',
@@ -286,12 +358,20 @@ export const GLOSSARY_TERMS = Object.freeze([
     def: 'Literally "sky-sphere" (kha + golaḥ) — the classical Sanskrit term for the celestial sphere and mathematical spherical astronomy (as in the golādhyāyaḥ of classical siddhāntaḥ treatises).',
   },
   {
-    term: 'sūryaḥ, candraḥ & bhūmiḥ',
+    term: 'sūryaḥ, candraḥ, & bhūmiḥ',
     deva: 'सूर्यः • चन्द्रः • भूमिः',
     cat: 'siddhanta',
     focus: 'overview',
-    keywords: 'surya chandra bhumi sun moon earth geocentric',
-    def: 'The Sun (sūryaḥ), Moon (candraḥ), and Earth (bhūmiḥ). This planetarium adopts the geocentric perspective (Earth at center) so celestial longitudes, tithayaḥ, and lunar nodes match what an Earth observer sees.',
+    keywords: 'surya chandra bhumi sun moon earth geocentric heliocentric',
+    def: 'The Sun (sūryaḥ), Moon (candraḥ), and Earth (bhūmiḥ). By default khagolaḥ uses the geocentric frame (bhūkendrikam) so longitudes, tithayaḥ, and lunar nodes match an Earth observer; switch to Helio (sūryakendrikam) to place the Sun at the center.',
+  },
+  {
+    term: 'bhūkendrikam & sūryakendrikam',
+    deva: 'भूकेन्द्रिकम् • सूर्यकेन्द्रिकम्',
+    cat: 'siddhanta',
+    focus: 'overview',
+    keywords: 'bhukendrika suryakendrika geocentric heliocentric reference frame geo helio orbits',
+    def: 'Earth-centered (bhūkendrikam, Geo) vs. Sun-centered (sūryakendrikam, Helio) ecliptic reference frames. Geo mode displays Earth-observed pañcāṅgam geometry, rāśayaḥ, and nakṣatrāṇi; Helio mode places the Sun at the center to show tilted planetary orbits and how relative motion produces vakragatiḥ.',
   },
   {
     term: 'jyotiṣam & siddhāntaḥ',
@@ -318,12 +398,20 @@ export const GLOSSARY_TERMS = Object.freeze([
     term: 'NASA SPICE Ephemeris',
     deva: 'NASA SPICE Ephemeris',
     cat: 'siddhanta',
-    keywords: 'spice naif nasa de432s bsp ephemeris kernel',
-    def: 'NASA’s Spacecraft, Planet, Instrument, C-matrix, Events (SPICE) ephemeris system. Positions of the Sun, Moon, and Earth in khagolaḥ are computed directly from the loaded NASA SPICE ephemeris kernel.',
+    keywords: 'spice naif nasa de432s bsp bpc pck ephemeris kernel',
+    def: 'NASA’s Spacecraft, Planet, Instrument, C-matrix, Events (SPICE) ephemeris system. Positions of the Sun, Moon, Earth, and five classical planets — along with Earth orientation (ITRF93) and Saturn ring tilt (IAU_SATURN) — are computed directly from NASA SPICE kernels in the browser.',
+  },
+  {
+    term: 'ESA Hipparcos Catalogue',
+    deva: 'ESA Hipparcos Catalogue',
+    cat: 'siddhanta',
+    focus: 'nakshatra',
+    keywords: 'hipparcos star catalog stars yogatara asterism proper motion bv color magnitude',
+    def: 'Space-astrometry star catalog from the European Space Agency supplying real star positions, proper motions, magnitudes, and colors for all 27 yogatārāḥ, 27 classical nakṣatram star groups (97 stars), and the 5,041-star naked-eye background sky.',
   },
   {
     term: 'LT+S (Light-Time & Aberration)',
-    deva: 'प्रकाशकालः • अपसरणम्',
+    deva: 'LT+S (Light-Time & Aberration)',
     cat: 'siddhanta',
     keywords: 'lt+s light time stellar aberration stelab apparent position',
     def: 'SPICE aberration correction combining finite light travel time (LT — ~8.3 min from the Sun, ~1.3 s from the Moon) and stellar aberration (+S — ~20.5″ shift from Earth’s orbital velocity) to produce true apparent sky positions.',

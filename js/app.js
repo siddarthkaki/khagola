@@ -544,7 +544,7 @@ function renderUI(snap, hasBoundaries) {
     if (adhNote) {
       if (cal.isAdhika && cal.prevNewRashi) {
         const rName = isDeva ? cal.prevNewRashi.deva : cal.prevNewRashi.name;
-        const amav = isDeva ? 'अमावास्या' : 'amāvāsyā';
+        const amav = isDeva ? 'अमावास्ये' : 'amāvāsye';
         const sank = isDeva ? 'सङ्क्रान्तिः' : 'saṅkrāntiḥ';
         const d1 = cal.prevNewDate ? cal.prevNewDate.toISOString().slice(5, 10) : '';
         const d2 = cal.nextNewDate ? cal.nextNewDate.toISOString().slice(5, 10) : '';
@@ -883,7 +883,7 @@ async function copyPermalink() {
     btn._resetTimer = setTimeout(() => {
       btn.textContent = prev || '🔗';
       btn.classList.remove('active');
-      btn.title = 'Copy shareable permalink for current date, location & view';
+      btn.title = 'Copy shareable permalink for current date, location, & view';
     }, 2000);
   }
 }
@@ -1300,7 +1300,11 @@ function populateStaticControls() {
       b.type = 'button';
       b.className = `glossary-cat-btn${c.id === state.glossaryCat ? ' active' : ''}`;
       b.dataset.glossaryCat = c.id;
-      b.textContent = c.label;
+      if (c.deva) {
+        b.dataset.deva = c.deva;
+        b.dataset.iast = c.label;
+      }
+      b.textContent = (state.scriptMode === 'deva' && c.deva) ? c.deva : c.label;
       catsEl.appendChild(b);
     });
   }

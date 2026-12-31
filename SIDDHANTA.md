@@ -135,7 +135,7 @@ p_{\mathrm{pada}} &= \left\lfloor \frac{\lambda_M^{\mathrm{nir}} - k_{\mathrm{na
 \end{aligned}
 $$
 
-*rāśiḥ* (sidereal zodiac sign, $30^\circ$ each): $k _ {\mathrm{rashi}} = \lfloor \lambda^{\mathrm{nir}} / 30^\circ \rfloor$ (indices 0–11).
+*rāśiḥ* (sidereal $30^\circ$ ecliptic sector): $k _ {\mathrm{rashi}} = \lfloor \lambda^{\mathrm{nir}} / 30^\circ \rfloor$ (indices 0–11).
 
 ### 4.4 *yogatārāḥ* (योगताराः) — Hipparcos Junction Stars & 3D Projection
 
@@ -163,7 +163,7 @@ $$
 \end{bmatrix}
 $$
 
-Applying the IAU 1976/1980 precession and nutation pipeline of Section 3 maps $\hat{u} _ {\mathrm{ICRS}}(t)$ to True Ecliptic of Date $\hat{u} _ {\mathrm{ecl}} = (u _ x, u _ y, u _ z)$ — completely independent of *ayanāṁśaḥ*, so switching *ayanāṁśaḥ* rotates the zodiac ring relative to fixed physical stars.
+Applying the IAU 1976/1980 precession and nutation pipeline of Section 3 maps $\hat{u} _ {\mathrm{ICRS}}(t)$ to True Ecliptic of Date $\hat{u} _ {\mathrm{ecl}} = (u _ x, u _ y, u _ z)$ — completely independent of *ayanāṁśaḥ*, so switching *ayanāṁśaḥ* rotates the *rāśiḥ*/*nakṣatram* rings relative to fixed physical stars.
 
 In the 3D planetarium ([`js/planetarium-scene.js`](js/planetarium-scene.js)), each star's geocentric direction ray is intersected with a vertical cylinder at the outer *nakṣatram* rim radius $R _ {\mathrm{nak,out}}$:
 
@@ -179,7 +179,7 @@ $$
 \Sigma\lambda = \left(\lambda_S^{\mathrm{nir}} + \lambda_M^{\mathrm{nir}}\right) \bmod 360^\circ, \qquad k_{\mathrm{yoga}} = \left\lfloor \frac{\Sigma\lambda}{360^\circ / 27} \right\rfloor \in \{0, \dots, 26\}
 $$
 
-### 4.6 *vāsaraḥ* (वासरः), Local *sūryodayaḥ* & *udaya-tithiḥ*
+### 4.6 *vāsaraḥ* (वासरः), Local *sūryodayaḥ*, & *udaya-tithiḥ*
 
 For observer geodetic latitude $\phi$ and longitude $\lambda _ {\mathrm{obs}}$, Greenwich Apparent Sidereal Time $\theta _ {\mathrm{GAST}}$ (IAU 1982 GMST + equation of the equinoxes $\Delta\psi\cos\varepsilon _ {\mathrm{true}}$), and apparent Sun Right Ascension $\alpha _ S$ and Declination $\delta _ S$:
 
@@ -203,12 +203,12 @@ $$
 - ***udaya-tithiḥ*:** Evaluated at the active Vedic sunrise instant $t _ {\mathrm{udaya}}$ (today's sunrise if $t \ge t _ {\mathrm{sunrise}}$, or yesterday's sunrise if $t < t _ {\mathrm{sunrise}}$).
 - **Exact Boundary Finding:** Start and end instants of the active *tithiḥ*, *nakṣatram*, and *yogaḥ* are solved directly via 18-iteration bisection on the SPICE ephemeris (to $< 1\ \mathrm{s}$ precision).
 
-### 4.7 *cāndramāsaḥ* (चान्द्रमासः), *adhikamāsaḥ*, *saṁvatsaraḥ* & *ayanam*
+### 4.7 *cāndramāsaḥ* (चान्द्रमासः), *adhikamāsaḥ*, *saṁvatsaraḥ*, & *ayanam*
 
 Let $t _ 0 < t < t _ 1$ be the immediately preceding and following exact *amāvāsyā* instants ($\Delta\lambda = 0^\circ$), found by SPICE bisection, and let $r _ 0 = \lfloor \lambda _ S^{\mathrm{nir}}(t _ 0) / 30^\circ \rfloor$ and $r _ 1 = \lfloor \lambda _ S^{\mathrm{nir}}(t _ 1) / 30^\circ \rfloor$ be the Sun's sidereal *rāśiḥ* indices ($0\text{–}11$, *meṣaḥ*–*mīnaḥ*) at those two new moons. The number of solar *saṅkrāntiḥ* crossings in the synodic month is $c = (r _ 1 - r _ 0 + 12) \bmod 12$:
 
 - **Normal month ($c = 1$):** The *amāntaḥ* lunar month index is $m _ {\mathrm{am}} = r _ 1$ (*caitraḥ* $= 0$ through *phālgunaḥ* $= 11$). In the *pūrṇimāntaḥ* tradition, *kṛṣṇapakṣaḥ* ($k _ {\mathrm{tithi}} \ge 15$) advances to $(m _ {\mathrm{am}} + 1) \bmod 12$.
-- **Intercalary leap month (*adhikamāsaḥ*, $c = 0$):** Both consecutive *amāvāsyāḥ* fall inside the same solar *rāśiḥ* (0 solar *saṅkrāntiḥ* crossings, e.g., May–June 2026 in *vṛṣabhaḥ*). The month takes the name of the upcoming month $m _ {\mathrm{am}} = (r _ 0 + 1) \bmod 12$ prefixed with *adhika-* (*adhika-jyeṣṭhaḥ*), spanning *amāvāsyā* to *amāvāsyā* identically in both *amāntaḥ* and *pūrṇimāntaḥ* traditions.
+- **Intercalary leap month (*adhikamāsaḥ*, $c = 0$):** Both consecutive *amāvāsye* fall inside the same solar *rāśiḥ* (0 solar *saṅkrāntiḥ* crossings, e.g., May–June 2026 in *vṛṣabhaḥ*). The month takes the name of the upcoming month $m _ {\mathrm{am}} = (r _ 0 + 1) \bmod 12$ prefixed with *adhika-* (*adhika-jyeṣṭhaḥ*), spanning *amāvāsyā* to *amāvāsyā* identically in both *amāntaḥ* and *pūrṇimāntaḥ* traditions.
 - **60-year *prabhavādi saṁvatsaraḥ*:** Indexed from the Śaka era year $Y _ {\mathrm{śaka}}$ (advancing at *caitra śukla pratipadā*, with Vikrama $Y _ {\mathrm{vikrama}} = Y _ {\mathrm{śaka}} + 135$) anchored to *prabhavaḥ* at $Y _ {\mathrm{śaka}} = 1909$:
 
 $$
@@ -320,7 +320,7 @@ Three reproducible verification suites live under [`tests/`](tests/) to validate
 
 *(Sub-minute to ~1.5-minute differences in rounded published transition times reflect differences in minute truncation/rounding and minor geocentric vs. topocentric/nutation conventions across pañcāṅgam publishers; e.g., exact NASA geocentric conjunction on 2024-04-08 was `18:20:49 UTC` = `23:50:49 IST` and exact Full Moon on 2025-03-14 was `06:54:40 UTC` = `12:24:40 IST`.)*
 
-### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion, Background Starfield & 3D Projection
+### 7.3 Layer 3 — Hipparcos *yogatārāḥ* Astrometry, Proper Motion, Background Starfield, & 3D Projection
 
 - **Browser Test Runner:** `http://127.0.0.1:8090/tests/verify-stars.html` ([`tests/verify-stars.html`](tests/verify-stars.html)) validates `NAKSHATRAS`, `NAKSHATRA_ASTERISMS`, `HIPPARCOS_STARS`, `computeYogataraEcliptic()`, and `projectEclipticToRim()` across 24 automated checks (`24/24 PASS`):
   - **Catalog & asterism integrity:** All 27 *yogatārāḥ* entries, 27 classical *nakṣatram* star groups (97 unique Hipparcos stars), and 5,041 naked-eye background stars ($V \le 6.0$ from `I/239/hip_main`) present with valid `HIP` IDs, bounded ICRS coordinates, finite proper motions, and realistic `B−V` chromaticity.
