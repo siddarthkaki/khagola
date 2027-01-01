@@ -906,13 +906,22 @@
               <h3><span data-deva="कोशः" data-iast="kośaḥ">kośaḥ</span> • Searchable Glossary</h3>
               <span id="glossary-count" class="glossary-count"></span>
             </div>
-            <input
-              id="glossary-search"
-              type="search"
-              class="glossary-search-input"
-              placeholder="Search Sanskrit or English (e.g. tithi, rahu, ayanamsha, lambana, सूर्यः)…"
-              aria-label="Search Jyotisha glossary"
-            />
+            <div class="glossary-search-wrap">
+              <input
+                id="glossary-search"
+                type="search"
+                class="glossary-search-input"
+                placeholder="Search Sanskrit or English (e.g. tithi, rahu, ayanamsha, lambana, सूर्यः)…"
+                aria-label="Search Jyotisha glossary"
+              />
+              <button
+                type="button"
+                id="glossary-search-clear"
+                class="glossary-search-clear hidden"
+                aria-label="Clear glossary search"
+                title="Clear search"
+              >✕</button>
+            </div>
             <div id="glossary-cats" class="glossary-cats" role="group" aria-label="Glossary categories"></div>
             <div id="glossary-list" class="glossary-list"></div>
           </div>

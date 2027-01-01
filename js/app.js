@@ -1762,16 +1762,37 @@ function escapeHtml(s) {
 function renderGlossary() {
   const listEl = $('glossary-list');
   if (!listEl) return;
-  const rawQ = ($('glossary-search')?.value || '').trim();
+  const inputVal = $('glossary-search')?.value || '';
+  const rawQ = inputVal.trim();
+  $('glossary-search-clear')?.classList.toggle('hidden', inputVal.length === 0);
   const qLower = rawQ.toLowerCase();
   const qNorm = normalizeGlossaryQuery(rawQ);
+
+  const matchesField = (text) => {
+    if (!text) return false;
+    return text.toLowerCase().includes(qLower) || (qNorm && normalizeGlossaryQuery(text).includes(qNorm));
+  };
+  const startsWithField = (text) => {
+    if (!text) return false;
+    return text.toLowerCase().startsWith(qLower) || (qNorm && normalizeGlossaryQuery(text).startsWith(qNorm));
+  };
 
   const matched = GLOSSARY_TERMS.filter((item) => {
     if (state.glossaryCat !== 'all' && item.cat !== state.glossaryCat) return false;
     if (!rawQ) return true;
-    const hay = `${item.term} ${item.deva} ${item.def} ${item.keywords || ''}`.toLowerCase();
-    return hay.includes(qLower) || (qNorm && normalizeGlossaryQuery(hay).includes(qNorm));
+    const hay = `${item.term} ${item.deva} ${item.def} ${item.keywords || ''}`;
+    return matchesField(hay);
   });
+
+  if (rawQ) {
+    const rankItem = (item) => {
+      if (startsWithField(item.term) || startsWithField(item.deva)) return 0;
+      if (matchesField(item.term) || matchesField(item.deva)) return 1;
+      if (matchesField(item.keywords)) return 2;
+      return 3;
+    };
+    matched.sort((a, b) => rankItem(a) - rankItem(b));
+  }
 
   const countEl = $('glossary-count');
   if (countEl) {
@@ -2095,6 +2116,14 @@ function bindEvents() {
   });
 
   $('glossary-search')?.addEventListener('input', renderGlossary);
+  $('glossary-search-clear')?.addEventListener('click', () => {
+    const input = $('glossary-search');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    renderGlossary();
+  });
 
   $('glossary-cats')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-glossary-cat]');

@@ -1874,21 +1874,60 @@ input[type="range"] {
   color: var(--text-dim);
 }
 
+.glossary-search-wrap {
+  position: relative;
+  margin-bottom: 8px;
+}
+
 .glossary-search-input {
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 30px 8px 10px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
   background: rgba(8, 13, 26, 0.9);
   color: var(--text);
   font-size: 0.8rem;
-  margin-bottom: 8px;
   outline: none;
   transition: border-color 0.15s;
 }
 
+.glossary-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .glossary-search-input:focus {
   border-color: var(--cyan);
+}
+
+.glossary-search-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(140, 175, 240, 0.14);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.glossary-search-clear:hover {
+  background: rgba(140, 175, 240, 0.28);
+  color: var(--text);
+}
+
+.glossary-search-clear.hidden {
+  display: none;
 }
 
 .glossary-cats {

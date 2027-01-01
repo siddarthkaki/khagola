@@ -457,6 +457,22 @@ export const GLOSSARY_TERMS = Object.freeze([
     def: 'Earth-centered (bhūkendrikam, Geo) vs. Sun-centered (sūryakendrikam, Helio) ecliptic reference frames. Geo mode displays Earth-observed pañcāṅgam geometry, rāśayaḥ, and nakṣatrāṇi; Helio mode places the Sun at the center to show tilted planetary orbits and how relative motion produces vakragatiḥ.',
   },
   {
+    term: 'Ecliptic Longitude (λ)',
+    deva: 'Ecliptic Longitude (λ)',
+    cat: 'siddhanta',
+    focus: 'nakshatra',
+    keywords: 'ecliptic longitude lambda bhoga angle 360 degrees east celestial coordinate rashi nakshatra sidereal tropical',
+    def: 'A celestial body’s position around the 360° ecliptic ring (krāntivṛttam), measured eastward from 0° to 360° — much like geographic longitude around Earth’s equator, but along the Sun’s apparent annual path across the sky (called bhogaḥ in classical siddhāntaḥ). Starting at 0° (the beginning of meṣaḥ / aśvinī in nirayanam, or the Vernal Equinox in sāyanam), λ increases counterclockwise as seen from above Earth’s North Pole. Dividing λ by 30° gives the body’s rāśiḥ, dividing by 13°20′ gives its nakṣatram, and subtracting the Sun’s longitude (λ − λ☉) gives its elongation.',
+  },
+  {
+    term: 'Elongation (Δλ)',
+    deva: 'Elongation (Δλ)',
+    cat: 'siddhanta',
+    focus: 'tithi',
+    keywords: 'elongation angle separation delta lambda sun moon distance conjunction opposition quadrature phase tithi paksha asta combustion',
+    def: 'How far apart a celestial body (such as the Moon or a planet) and the Sun appear in the sky as seen from Earth, measured as an angle along the ecliptic (Δλ = λ − λ☉). Imagine pointing one arm at the Sun and the other at the Moon — the angle between your arms is the elongation. At 0° (conjunction, amāvāsyā) the body lines up with the Sun, at 90° it sits a quarter-circle away, and at 180° (opposition, pūrṇimā) it sits directly across the sky from the Sun. Every 12° of Moon–Sun elongation marks one tithiḥ (driving pakṣaḥ and lunar phases), while small planetary elongations from the Sun cause combustion (astaḥ).',
+  },
+  {
     term: 'jyotiṣam & siddhāntaḥ',
     deva: 'ज्योतिषम् • सिद्धान्तः',
     cat: 'siddhanta',
