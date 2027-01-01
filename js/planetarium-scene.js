@@ -332,7 +332,7 @@ function drawLabelTexture(text, options = {}) {
     fontSize = 26,
   } = options;
 
-  const dpr = 1.5;
+  const dpr = 2;
   const mainPx = Math.round(fontSize * dpr);
   const subPx = Math.round(fontSize * 0.72 * dpr);
   const mainFont = `600 ${mainPx}px "Noto Serif", "Noto Serif Devanagari", "Noto Sans", Georgia, serif`;
@@ -422,7 +422,7 @@ function updateLabelSprite(sprite, text, subtextOverride = undefined, labelScale
 }
 
 function drawFlatRingTexture(text, color = '#dbe6ff', fontSize = 28) {
-  const dpr = 1.5;
+  const dpr = 2;
   const px = Math.round(fontSize * dpr);
   const font = `600 ${px}px "Noto Serif", "Noto Serif Devanagari", "Noto Sans", Georgia, serif`;
   const c = document.createElement('canvas');
@@ -858,7 +858,7 @@ export class PlanetariumScene {
 
       const midA = (idx + 0.5) * 30 * DEG2RAD;
       const rMid = (R_RASHI_IN + R_RASHI_OUT) * 0.5;
-      const lbl = createFlatRingLabel(r.name, '#ffd98a', 29, 0.35);
+      const lbl = createFlatRingLabel(r.name, '#ffd98a', 34, 0.38);
       lbl.position.set(Math.cos(midA) * rMid, 0.16, -Math.sin(midA) * rMid);
       this.rashiGroup.add(lbl);
       this.rashiLabels.push(lbl);
@@ -897,8 +897,8 @@ export class PlanetariumScene {
       this.nakGroup.add(new THREE.Line(spGeo, new THREE.LineBasicMaterial({ color: 0x62dbff, transparent: true, opacity: 0.48 })));
 
       const midA = (idx + 0.5) * nakStep;
-      const rLbl = R_NAK_OUT + 0.50;
-      const lbl = createFlatRingLabel(`${idx + 1}. ${n.name}`, '#9ee8ff', 25, 0.33);
+      const rLbl = R_NAK_OUT + 0.55;
+      const lbl = createFlatRingLabel(`${idx + 1}. ${n.name}`, '#9ee8ff', 29, 0.36);
       lbl.position.set(Math.cos(midA) * rLbl, 0.09, -Math.sin(midA) * rLbl);
       this.nakGroup.add(lbl);
       this.nakLabels.push(lbl);
@@ -954,6 +954,8 @@ export class PlanetariumScene {
     Object.entries(spectralPalette).forEach(([k, p]) => {
       glowTextures[k] = createGlowTexture(p.inner, p.mid, p.outer);
     });
+    this._yogataraSpectralPalette = spectralPalette;
+    this._yogataraGlowTextures = glowTextures;
 
     this.yogataraItems = NAKSHATRAS.map((n) => {
       const pal = spectralPalette[n.sp] || spectralPalette.A;
@@ -1610,8 +1612,8 @@ export class PlanetariumScene {
         color: 'rgba(255, 214, 112, 0.88)',
         bg: null,
         border: null,
-        fontSize: 17,
-        scale: 0.78,
+        fontSize: 21,
+        scale: 0.82,
       });
       sp.visible = false;
       this.horizonRashiLabelGroup.add(sp);
@@ -1747,53 +1749,45 @@ export class PlanetariumScene {
     this.horizonGroup.add(this.horizonLagnaSpoke);
     this.lastLagnaLabelTxt = '';
 
-    // 5. All 27 yogatārāḥ anchor stars (including single-star ārdrā, citrā, svātī) & classical nakṣatram star groups
+    // 5. All 27 yogatārāḥ anchor stars (spectral core spheres + luminous radial halos, matching Geo mode)
     // Stored in J2000 at R_AST, rotated O(1) via R_j2000ToEnu!
     const R_AST = R_DOME - 0.14;
-    const domeSpRgb = {
-      O: [0.68, 0.84, 1.00],
-      B: [0.76, 0.88, 1.00],
-      A: [0.94, 0.97, 1.00],
-      F: [1.00, 0.97, 0.88],
-      G: [1.00, 0.92, 0.72],
-      K: [1.00, 0.82, 0.56],
-      M: [1.00, 0.66, 0.45],
-    };
+    const skyPal = this._yogataraSpectralPalette;
+    const skyGlowTex = this._yogataraGlowTextures;
 
     this.horizonYogataraGroup = new THREE.Group();
     this.horizonYogataraGroup.visible = this.showNakshatras;
     const yogaHips = new Set();
-    const yogaPts = new Float32Array(NAKSHATRAS.length * 3);
-    const yogaCols = new Float32Array(NAKSHATRAS.length * 3);
-    NAKSHATRAS.forEach((n, idx) => {
+    this.horizonYogataraItems = NAKSHATRAS.map((n) => {
       yogaHips.add(n.hip);
+      const pal = (skyPal && skyPal[n.sp]) || { hex: 0xeef5ff };
       const ra = n.raDeg * DEG2RAD;
       const dec = n.decDeg * DEG2RAD;
-      yogaPts[idx * 3]     = R_AST * Math.cos(dec) * Math.cos(ra);
-      yogaPts[idx * 3 + 1] = R_AST * Math.cos(dec) * Math.sin(ra);
-      yogaPts[idx * 3 + 2] = R_AST * Math.sin(dec);
-      const rgb = domeSpRgb[n.sp] || domeSpRgb.A;
-      const bright = Math.max(0.68, Math.min(1.0, (5.4 - n.mag) / 4.2));
-      yogaCols[idx * 3]     = rgb[0] * bright;
-      yogaCols[idx * 3 + 1] = rgb[1] * bright;
-      yogaCols[idx * 3 + 2] = rgb[2] * bright;
-    });
-    const yogaPtsGeo = new THREE.BufferGeometry();
-    yogaPtsGeo.setAttribute('position', new THREE.BufferAttribute(yogaPts, 3));
-    yogaPtsGeo.setAttribute('color', new THREE.BufferAttribute(yogaCols, 3));
-    this.horizonYogataraGroup.add(new THREE.Points(
-      yogaPtsGeo,
-      new THREE.PointsMaterial({
-        size: 0.30,
-        map: domeDotTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.96,
-        depthWrite: false,
+      const uJ2000 = [Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec)];
+      const magNorm = Math.max(0, Math.min(1, (4.8 - n.mag) / 4.8));
+      const coreR = 0.042 + magNorm * 0.040;
+      const baseGlowScale = 0.28 + magNorm * 0.32;
+      const baseGlowOpacity = 0.52 + magNorm * 0.24;
+
+      const starMat = new THREE.MeshBasicMaterial({ color: pal.hex, transparent: true, opacity: 1.0 });
+      const starMesh = new THREE.Mesh(new THREE.SphereGeometry(coreR, 12, 8), starMat);
+      starMesh.position.set(uJ2000[0] * R_AST, uJ2000[1] * R_AST, uJ2000[2] * R_AST);
+      this.horizonYogataraGroup.add(starMesh);
+
+      const glowMat = new THREE.SpriteMaterial({
+        map: (skyGlowTex && (skyGlowTex[n.sp] || skyGlowTex.A)) || domeDotTex,
         blending: THREE.AdditiveBlending,
-        sizeAttenuation: true,
-      })
-    ));
+        transparent: true,
+        opacity: baseGlowOpacity,
+        depthWrite: false,
+      });
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.position.copy(starMesh.position);
+      glowSprite.scale.set(baseGlowScale, baseGlowScale, 1);
+      this.horizonYogataraGroup.add(glowSprite);
+
+      return { nak: n, uJ2000, baseGlowScale, baseGlowOpacity, starMesh, starMat, glowSprite, glowMat };
+    });
     this.horizonGroup.add(this.horizonYogataraGroup);
 
     this.horizonAsterismGroup = new THREE.Group();
@@ -1858,13 +1852,23 @@ export class PlanetariumScene {
         color: 'rgba(158, 226, 255, 0.78)',
         bg: null,
         border: null,
-        fontSize: 15,
-        scale: 0.68,
+        fontSize: 19,
+        scale: 0.70,
       });
       sp.visible = false;
       this.horizonNakLabelGroup.add(sp);
       return { nak: n, uJ2000, sprite: sp };
     });
+    this.horizonActiveYogataraLabel = createLabelSprite('★ α Vir (Spica)', {
+      color: '#bfe8ff',
+      bg: 'rgba(10, 20, 40, 0.84)',
+      border: 'rgba(98, 212, 255, 0.55)',
+      fontSize: 17,
+      scale: 0.78,
+    });
+    this.horizonActiveYogataraLabel.visible = false;
+    this.horizonNakLabelGroup.add(this.horizonActiveYogataraLabel);
+    this.horizonActiveYogataraIdx = -1;
     this.horizonGroup.add(this.horizonNakLabelGroup);
 
     // 6. Sun & Moon altitude drop-lines & horizon footprint dots (matching all 9 navagrahāḥ)
@@ -2407,7 +2411,7 @@ export class PlanetariumScene {
   setScriptMode(mode, labelScale = undefined) {
     this.scriptMode = mode === 'deva' ? 'deva' : 'iast';
     if (Number.isFinite(labelScale)) {
-      this.labelScale = Math.max(0.7, Math.min(1.65, labelScale));
+      this.labelScale = Math.max(0.7, Math.min(2.5, labelScale));
     }
     const isDeva = this.scriptMode === 'deva';
     const sc = this.labelScale;
@@ -2481,7 +2485,7 @@ export class PlanetariumScene {
   }
 
   setLabelScale(scale) {
-    const sc = Math.max(0.7, Math.min(1.65, Number(scale) || 1.0));
+    const sc = Math.max(0.7, Math.min(2.5, Number(scale) || 1.0));
     this.labelScale = sc;
     [
       this.rahuLabel,
@@ -2493,6 +2497,7 @@ export class PlanetariumScene {
       this.vernalLabel,
       this.siderealZeroLabel,
       this.activeYogataraLabel,
+      this.horizonActiveYogataraLabel,
       this.horizonZenithLabel,
       this.horizonLagnaLabel,
       this.horizonPoleLabel,
@@ -2781,7 +2786,7 @@ export class PlanetariumScene {
           const item = this.horizonRashiLabels[idx];
           if (!item) return;
           item.sprite.userData.labelOpts.color = active ? '#7affea' : 'rgba(255, 214, 112, 0.88)';
-          item.sprite.userData.baseScale = active ? 0.96 : 0.78;
+          item.sprite.userData.baseScale = active ? 1.00 : 0.82;
           updateLabelSprite(item.sprite, isDevaSky ? item.rashi.deva : item.rashi.name, undefined, this.labelScale);
         };
         if (this.lastHorizonLagnaIdx >= 0) applyRashiLblStyle(this.lastHorizonLagnaIdx, false);
@@ -2858,7 +2863,7 @@ export class PlanetariumScene {
           const mU = Rec[2][0] * mCx + Rec[2][1] * mSy;
           const sp = this.horizonRashiLabels[r].sprite;
           if (showSkyRashis) {
-            const lblOff = isLagnaSign ? 0.62 : 0.56;
+            const lblOff = isLagnaSign ? 0.30 : 0.26;
             sp.position.set(
               mE * R_RASHI_DOME - pTx * lblOff,
               mU * R_RASHI_DOME - pTy * lblOff,
@@ -2977,14 +2982,27 @@ export class PlanetariumScene {
       }
       this.horizonLagnaLabel.visible = this.showLabels;
 
-      // Update borderless cyan labels for nakṣatrāṇi currently above the local horizon (outer star dome)
+      // Update 27 main yogatārāḥ star highlights (active Moon nakṣatram boosted + horizon dimming) & labels
+      const activeSkyMoonNak = snap.panchanga?.nakshatra ? snap.panchanga.nakshatra.index : -1;
+      const ReH = h.R_j2000ToEnu;
+      const R_NL = R_DOME - 0.14;
+      if (this.horizonYogataraItems && this.showNakshatras) {
+        this.horizonYogataraItems.forEach((item, idx) => {
+          const [ux, uy, uz] = item.uJ2000;
+          const eU = ReH[2][0] * ux + ReH[2][1] * uy + ReH[2][2] * uz;
+          const isActive = idx === activeSkyMoonNak;
+          const above = eU >= 0;
+          const gScale = item.baseGlowScale * (isActive ? 1.40 : 1.0);
+          item.glowSprite.scale.set(gScale, gScale, 1);
+          item.starMat.opacity = above ? 1.0 : (isActive ? 0.60 : 0.34);
+          item.glowMat.opacity = item.baseGlowOpacity * (above ? (isActive ? 1.10 : 1.0) : (isActive ? 0.50 : 0.26));
+        });
+      }
       if (this.horizonNakLabels) {
-        const ReH = h.R_j2000ToEnu;
-        const R_NL = R_DOME - 0.14;
         const showSkyNaks = this.showLabels && this.showNakshatras;
         this.horizonNakLabelGroup.visible = showSkyNaks;
         if (showSkyNaks) {
-          this.horizonNakLabels.forEach((item) => {
+          this.horizonNakLabels.forEach((item, idx) => {
             const [ux, uy, uz] = item.uJ2000;
             const eE = ReH[0][0] * ux + ReH[0][1] * uy + ReH[0][2] * uz;
             const eN = ReH[1][0] * ux + ReH[1][1] * uy + ReH[1][2] * uz;
@@ -2992,6 +3010,15 @@ export class PlanetariumScene {
             item.sprite.position.set(eE * R_NL, eU * R_NL + 0.34, -eN * R_NL);
             item.sprite.visible = true;
             item.sprite.material.opacity = eU >= 0 ? 1.0 : 0.38;
+            if (idx === activeSkyMoonNak && this.horizonActiveYogataraLabel) {
+              if (this.horizonActiveYogataraIdx !== activeSkyMoonNak) {
+                updateLabelSprite(this.horizonActiveYogataraLabel, `★ ${item.nak.starShort}`, undefined, this.labelScale);
+                this.horizonActiveYogataraIdx = activeSkyMoonNak;
+              }
+              this.horizonActiveYogataraLabel.position.set(eE * R_NL, eU * R_NL - 0.38, -eN * R_NL);
+              this.horizonActiveYogataraLabel.visible = true;
+              this.horizonActiveYogataraLabel.material.opacity = eU >= 0 ? 1.0 : 0.48;
+            }
           });
         }
       }

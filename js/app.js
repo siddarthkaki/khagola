@@ -1299,7 +1299,7 @@ async function resetFeatureToggles() {
 }
 
 function clampLabelScale(val) {
-  return Math.round(Math.max(0.7, Math.min(1.65, Number(val) || 1.0)) * 100) / 100;
+  return Math.round(Math.max(0.7, Math.min(2.5, Number(val) || 1.0)) * 100) / 100;
 }
 
 function getActiveLabelScale() {
