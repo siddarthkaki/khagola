@@ -332,6 +332,93 @@ export const OBSERVER_PRESETS = Object.freeze([
 const WEEKDAY_MAP = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 /**
+ * Standard short timezone abbreviations for IANA zones where `en-US` Intl
+ * falls back to numeric `GMT+H:MM` offsets (e.g. `Asia/Kolkata` → `GMT+5:30`).
+ * String entries are fixed-offset; `[stdOffsetMin, stdAbbr, dstAbbr]` entries
+ * pick standard vs. daylight abbreviation from the live `tzOffsetMin`.
+ */
+const IANA_TZ_ABBREV = Object.freeze({
+  'Asia/Kolkata': 'IST',
+  'Asia/Calcutta': 'IST',
+  'Asia/Colombo': 'IST',
+  'Asia/Kathmandu': 'NPT',
+  'Asia/Katmandu': 'NPT',
+  'Asia/Dhaka': 'BST',
+  'Asia/Karachi': 'PKT',
+  'Asia/Dubai': 'GST',
+  'Asia/Muscat': 'GST',
+  'Asia/Riyadh': 'AST',
+  'Asia/Singapore': 'SGT',
+  'Asia/Kuala_Lumpur': 'MYT',
+  'Asia/Hong_Kong': 'HKT',
+  'Asia/Taipei': 'CST',
+  'Asia/Shanghai': 'CST',
+  'Asia/Manila': 'PHT',
+  'Asia/Bangkok': 'ICT',
+  'Asia/Jakarta': 'WIB',
+  'Asia/Tokyo': 'JST',
+  'Asia/Seoul': 'KST',
+  'Africa/Johannesburg': 'SAST',
+  'Africa/Nairobi': 'EAT',
+  'Africa/Lagos': 'WAT',
+  'America/Phoenix': 'MST',
+  'Pacific/Honolulu': 'HST',
+  'UTC': 'UTC',
+  'Etc/UTC': 'UTC',
+  'Etc/GMT': 'GMT',
+  'Europe/London': [0, 'GMT', 'BST'],
+  'Europe/Dublin': [0, 'GMT', 'IST'],
+  'Europe/Lisbon': [0, 'WET', 'WEST'],
+  'Europe/Paris': [60, 'CET', 'CEST'],
+  'Europe/Berlin': [60, 'CET', 'CEST'],
+  'Europe/Rome': [60, 'CET', 'CEST'],
+  'Europe/Madrid': [60, 'CET', 'CEST'],
+  'Europe/Amsterdam': [60, 'CET', 'CEST'],
+  'Europe/Zurich': [60, 'CET', 'CEST'],
+  'Europe/Stockholm': [60, 'CET', 'CEST'],
+  'Europe/Warsaw': [60, 'CET', 'CEST'],
+  'Europe/Vienna': [60, 'CET', 'CEST'],
+  'Europe/Athens': [120, 'EET', 'EEST'],
+  'Europe/Helsinki': [120, 'EET', 'EEST'],
+  'Europe/Bucharest': [120, 'EET', 'EEST'],
+  'Asia/Jerusalem': [120, 'IST', 'IDT'],
+  'Australia/Sydney': [600, 'AEST', 'AEDT'],
+  'Australia/Melbourne': [600, 'AEST', 'AEDT'],
+  'Australia/Hobart': [600, 'AEST', 'AEDT'],
+  'Australia/Brisbane': 'AEST',
+  'Australia/Adelaide': [570, 'ACST', 'ACDT'],
+  'Australia/Perth': 'AWST',
+  'Pacific/Auckland': [720, 'NZST', 'NZDT'],
+  'America/New_York': [-300, 'EST', 'EDT'],
+  'America/Toronto': [-300, 'EST', 'EDT'],
+  'America/Detroit': [-300, 'EST', 'EDT'],
+  'America/Chicago': [-360, 'CST', 'CDT'],
+  'America/Winnipeg': [-360, 'CST', 'CDT'],
+  'America/Denver': [-420, 'MST', 'MDT'],
+  'America/Edmonton': [-420, 'MST', 'MDT'],
+  'America/Los_Angeles': [-480, 'PST', 'PDT'],
+  'America/Vancouver': [-480, 'PST', 'PDT'],
+  'America/Anchorage': [-540, 'AKST', 'AKDT'],
+  'America/Halifax': [-240, 'AST', 'ADT'],
+  'America/St_Johns': [-210, 'NST', 'NDT'],
+});
+
+function resolveShortTzAbbrev(timeZone, tzOffsetMin, rawTzName, fallbackLabel) {
+  if (rawTzName && !/^(?:GMT|UTC)[+-]/i.test(rawTzName)) {
+    return rawTzName;
+  }
+  const entry = timeZone ? IANA_TZ_ABBREV[timeZone] : null;
+  if (typeof entry === 'string') return entry;
+  if (Array.isArray(entry)) {
+    return tzOffsetMin === entry[0] ? entry[1] : entry[2];
+  }
+  if (fallbackLabel && /^[A-Z]{2,5}$/.test(fallbackLabel)) {
+    return fallbackLabel;
+  }
+  return rawTzName || fallbackLabel || 'Local';
+}
+
+/**
  * Resolve exact local calendar date, time, weekday, and DST-aware UTC offset
  * for an observer using their IANA timeZone (with fixed-offset fallback).
  */
@@ -363,7 +450,7 @@ export function getObserverLocalTime(dateUtc, observer) {
       const dow = WEEKDAY_MAP[parts.weekday] ?? dateUtc.getUTCDay();
       const asUtcMs = Date.UTC(year, month - 1, day, hour, minute, second);
       const tzOffsetMin = Math.round((asUtcMs - dateUtc.getTime()) / 60000);
-      const tzName = parts.timeZoneName || observer.tzLabel || 'Local';
+      const tzName = resolveShortTzAbbrev(observer.timeZone, tzOffsetMin, parts.timeZoneName, observer.tzLabel);
       return { year, month, day, hour, minute, second, dow, tzOffsetMin, tzName };
     } catch {
       // Fallback to fixed offset below
