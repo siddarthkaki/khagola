@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Browser-Native NASA SPICE Kernel Reader & Frame Subsystem
  * (DAF/SPK Type 2, Binary PCK Type 2, LSK .tls, & IAU 1976/1980 Dynamic Frames)

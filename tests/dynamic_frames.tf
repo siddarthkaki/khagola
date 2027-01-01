@@ -1,5 +1,8 @@
 KPL/FK
 
+Copyright 2026 Siddarth Kaki
+SPDX-License-Identifier: Apache-2.0
+
 NAIF Dynamic Frame Kernel for native CSPICE N0067 verification of khagolaḥ
 (IAU 1976 Precession + IAU 1980 Nutation / Obliquity).
 

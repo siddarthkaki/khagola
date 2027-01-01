@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Jyotisha Siddhanta Planetarium — Interactive Application Controller
  *

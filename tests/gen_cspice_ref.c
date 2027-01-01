@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Generates tests/cspice_reference.json using official NASA NAIF CSPICE (N0067)
  * to independently validate js/spice-reader.js (SPK + Binary Earth PCK) and

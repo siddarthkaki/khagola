@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * 27 Classical Vedic / Sūryasiddhānta Nakṣatram Star Groups (Asterisms) — ESA Hipparcos Data
  *

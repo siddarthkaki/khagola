@@ -9,7 +9,13 @@ This product also bundles or uses the following third-party components:
   Copyright 2010-2024 three.js authors — MIT License (vendor/THREE-LICENSE.txt)
 - Google Noto Fonts (Noto Sans, Noto Serif, Noto Serif Devanagari) & JetBrains Mono
   SIL Open Font License 1.1 (fonts/OFL-1.1.txt)
-- NASA JPL / NAIF SPICE Ephemeris Kernels (kernels/de432s.bsp, kernels/latest_leapseconds.tls)
-  Public scientific ephemeris data from NASA/JPL NAIF (https://naif.jpl.nasa.gov/)
+- NASA NAIF SPICE Ephemeris & Earth Orientation Kernels
+  (kernels/de432s.bsp, kernels/latest_leapseconds.tls,
+   kernels/earth_620120_260806.bpc, kernels/earth_latest_high_prec.bpc)
+  Public scientific ephemeris data from NASA NAIF (https://naif.jpl.nasa.gov/)
+- ESA Hipparcos Star Catalogues (formatted star tables in js/hipparcos-stars.js
+  and js/nakshatra-asterisms.js)
+  ESA Hipparcos Main Catalogue (1997) & Hipparcos New Reduction (van Leeuwen 2007),
+  sourced via CDS VizieR (https://cds.unistra.fr/)
 
 See CREDITS.md for complete attributions.

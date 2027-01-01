@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * ESA Hipparcos Main Catalogue (I/239/hip_main) — Naked-Eye Starfield (Vmag <= 6.0)
  *

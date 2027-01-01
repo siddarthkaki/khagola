@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 Siddarth Kaki
+# SPDX-License-Identifier: Apache-2.0
 """
 खगोलः (khagolaḥ) — Jyotisha Siddhanta Planetarium Local Static Server (Zero Dependencies)
 Supports HTTP Byte-Range requests (RFC 7233) so the browser-native NASA SPICE

@@ -1,3 +1,6 @@
+// Copyright 2026 Siddarth Kaki
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Jyotisha Siddhanta Astronomical & Panchanga Calculation Engine
  *
