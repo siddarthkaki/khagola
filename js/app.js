@@ -66,6 +66,10 @@ const CONCEPT_TIPS = {
     badge: 'Seasons & Earth’s ~23.44° Axial Tilt',
     body: 'Over each year, Earth’s spin axis maintains a nearly constant ~23.44° tilt (changing gradually via precession, nutation, and long-term obliquity cycles) — leaning away from the Sun at December Solstice (start of tropical uttarāyaṇam) and toward the Sun at June Solstice (start of dakṣiṇāyanam).',
   },
+  'helio-eclipses': {
+    badge: 'Eclipse Seasons — Nodal Line vs. Sun',
+    body: 'As Earth orbits the Sun, the Moon’s tilted orbital plane keeps its line of nodes (rāhuḥ ☊ – ketuḥ ☋) pointing in a nearly fixed direction. Only twice each ~346.6-day eclipse year (every ~173.3 days), when Earth crosses the two highlighted arcs so the nodal line points through the Sun, can sūryagrahaṇam or candragrahaṇam occur.',
+  },
   horizon: {
     badge: 'khagoladarśanam — Local Sky Dome',
     body: 'Observer-centered local sky dome showing the sky overhead from your location. The inner dome holds the navagrahāḥ; the outer dome holds the 12 rāśayaḥ, 27 yogatārāḥ, background stars, and rising lagnam.',
@@ -1232,6 +1236,19 @@ function syncFrameModeUI() {
   if (skyBtn) {
     skyBtn.textContent = state.frameMode === 'horizon' ? 'Back to Geo ←' : 'Open Sky Dome →';
   }
+  const navTabChk = $('chk-navagrahas-tab');
+  if (navTabChk) {
+    const alwaysShown = state.frameMode === 'heliocentric' || state.frameMode === 'horizon';
+    navTabChk.disabled = alwaysShown;
+    navTabChk.checked = alwaysShown ? true : state.showNavagrahas;
+    const lbl = navTabChk.closest('.toggle-check');
+    if (lbl) {
+      lbl.classList.toggle('is-disabled', alwaysShown);
+      lbl.title = state.frameMode === 'heliocentric'
+        ? 'All planets are always shown in Helio mode'
+        : (state.frameMode === 'horizon' ? 'All navagrahāḥ are always shown in Sky mode' : '');
+    }
+  }
   const pStrip = $('phenomenon-strip');
   if (pStrip) pStrip.scrollLeft = 0;
   requestAnimationFrame(syncPhenomenonStripCenter);
@@ -1439,7 +1456,9 @@ async function setNavagrahasVisibleUI(visible, persist = true) {
   state.showNavagrahas = show;
   if ($('chk-navagrahas-pop')) $('chk-navagrahas-pop').checked = show;
   if ($('chk-navagrahas-panel')) $('chk-navagrahas-panel').checked = show;
-  if ($('chk-navagrahas-tab')) $('chk-navagrahas-tab').checked = show;
+  if ($('chk-navagrahas-tab') && state.frameMode === 'geocentric') {
+    $('chk-navagrahas-tab').checked = show;
+  }
   if (state.scene) state.scene.setNavagrahasVisible(show);
   if (persist) saveFeaturePreferences();
   if (show) {
@@ -1733,6 +1752,9 @@ function setFocusMode(mode, animateCamera = true) {
   if (state.scene) {
     state.scene.setFocusMode(mode, animateCamera);
   }
+  if (mode === 'helio-eclipses' && state.engine) {
+    refreshFrame(false, false);
+  }
 }
 
 function setPlaying(play) {
@@ -1858,7 +1880,7 @@ function bindEvents() {
         setFocusMode(m, true);
         return;
       }
-      if (m === 'helio-vakri') {
+      if (m === 'helio-vakri' || m === 'helio-eclipses') {
         setFocusMode(m, true);
         switchTab('navagrahas');
         return;

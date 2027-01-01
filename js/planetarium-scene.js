@@ -1392,6 +1392,128 @@ export class PlanetariumScene {
       this.helioGroup.add(line);
       this.helioRetroLines.set(p.id, line);
     });
+
+    // Eclipse Seasons overlay (visible ONLY in 'helio-eclipses' focus mode)
+    this.helioEclipseGroup = new THREE.Group();
+    this.helioEclipseGroup.visible = false;
+    this.helioGroup.add(this.helioEclipseGroup);
+
+    // Reference inertial nodal axis passing straight through the Sun to both Eclipse Season crossings
+    this.helioSunNodeAxis = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      new THREE.LineDashedMaterial({ color: 0xc585ff, dashSize: 0.20, gapSize: 0.14, transparent: true, opacity: 0.42 })
+    );
+    this.helioEclipseGroup.add(this.helioSunNodeAxis);
+
+    // Two ±18.5° Eclipse Season ribbon bands along Earth's orbit (rāhuḥ & ketuḥ alignment zones)
+    const halfWinInit = 18.5 * DEG2RAD;
+    const makeEclipseArcBand = (colorHex) => {
+      const grp = new THREE.Group();
+      // Subtle outer glow halo band
+      const haloGeo = new THREE.RingGeometry(R_EARTH_HELIO - 0.12, R_EARTH_HELIO + 0.12, 36, 1, -halfWinInit, 2 * halfWinInit);
+      haloGeo.rotateX(-Math.PI / 2);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.13,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+      haloMesh.position.y = 0.020;
+      grp.add(haloMesh);
+
+      // Sleek luminous core ribbon band
+      const coreGeo = new THREE.RingGeometry(R_EARTH_HELIO - 0.042, R_EARTH_HELIO + 0.042, 36, 1, -halfWinInit, 2 * halfWinInit);
+      coreGeo.rotateX(-Math.PI / 2);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.46,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      coreMesh.position.y = 0.024;
+      grp.add(coreMesh);
+
+      // Subtle radial end-cap ticks at ±18.5° marking window start & end
+      const capPts = [];
+      for (const a of [-halfWinInit, halfWinInit]) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        capPts.push(
+          new THREE.Vector3(ca * (R_EARTH_HELIO - 0.11), 0.026, -sa * (R_EARTH_HELIO - 0.11)),
+          new THREE.Vector3(ca * (R_EARTH_HELIO + 0.11), 0.026, -sa * (R_EARTH_HELIO + 0.11))
+        );
+      }
+      const capLine = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(capPts),
+        new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.58 })
+      );
+      grp.add(capLine);
+
+      grp.userData = { haloMat, coreMat };
+      return grp;
+    };
+    this.helioEclipseArcRahu = makeEclipseArcBand(0xc585ff);
+    this.helioEclipseArcKetu = makeEclipseArcBand(0xff7b63);
+    this.helioEclipseGroup.add(this.helioEclipseArcRahu, this.helioEclipseArcKetu);
+
+    // Two subtle Eclipse Season crossing markers on Earth's orbit
+    const makeSeasonDot = (colorHex) => {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.10, 0.15, 24),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      const dot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 10),
+        new THREE.MeshBasicMaterial({ color: colorHex })
+      );
+      g.add(ring, dot);
+      return g;
+    };
+    this.helioSeasonMarkRahu = makeSeasonDot(0xc585ff);
+    this.helioSeasonMarkKetu = makeSeasonDot(0xff7b63);
+    this.helioEclipseGroup.add(this.helioSeasonMarkRahu, this.helioSeasonMarkKetu);
+
+    // Earth's live parallel Line of Nodes (extends through Earth along instantaneous rāhuḥ-ketuḥ axis)
+    this.helioEarthNodeMat = new THREE.LineBasicMaterial({ color: 0xc585ff, transparent: true, opacity: 0.88 });
+    this.helioEarthNodeLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+      this.helioEarthNodeMat
+    );
+    this.helioEclipseGroup.add(this.helioEarthNodeLine);
+
+    // Compact violet (☊) & coral (☋) node markers on Earth's lunar ring
+    this.helioNodeDotRahu = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xd5a6ff })
+    );
+    this.helioNodeDotKetu = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff8b73 })
+    );
+    this.helioEclipseGroup.add(this.helioNodeDotRahu, this.helioNodeDotKetu);
+
+    // Labels outside Earth's orbit marking the two Eclipse Season crossing zones
+    this.helioSeasonLabelRahu = createLabelSprite('Eclipse Season • rāhuḥ ☊', {
+      color: '#e0b8ff',
+      bg: 'rgba(26, 12, 42, 0.84)',
+      border: 'rgba(185, 117, 255, 0.55)',
+      fontSize: 16,
+      scale: 0.78,
+    });
+    this.helioSeasonLabelKetu = createLabelSprite('Eclipse Season • ketuḥ ☋', {
+      color: '#ffb4a3',
+      bg: 'rgba(42, 14, 12, 0.84)',
+      border: 'rgba(255, 123, 99, 0.55)',
+      fontSize: 16,
+      scale: 0.78,
+    });
+    this.helioEclipseGroup.add(this.helioSeasonLabelRahu, this.helioSeasonLabelKetu);
   }
 
   _initHorizonDome() {
@@ -2479,6 +2601,12 @@ export class PlanetariumScene {
     if (this.horizonCelEqLabel) {
       updateLabelSprite(this.horizonCelEqLabel, isDeva ? 'नाडीवृत्तम्' : 'nāḍīvṛttam', undefined, sc);
     }
+    if (this.helioSeasonLabelRahu) {
+      updateLabelSprite(this.helioSeasonLabelRahu, isDeva ? 'ग्रहणकालः • राहुः ☊' : 'Eclipse Season • rāhuḥ ☊', undefined, sc);
+    }
+    if (this.helioSeasonLabelKetu) {
+      updateLabelSprite(this.helioSeasonLabelKetu, isDeva ? 'ग्रहणकालः • केतुः ☋' : 'Eclipse Season • ketuḥ ☋', undefined, sc);
+    }
     this.lastPoleHemi = null;
     this.lastAyanaLabelTxt = '';
     this.lastLagnaLabelTxt = '';
@@ -2505,6 +2633,8 @@ export class PlanetariumScene {
       this.horizonAyanaJunLabel,
       this.horizonAyanaDecLabel,
       this.horizonAyanaLabel,
+      this.helioSeasonLabelRahu,
+      this.helioSeasonLabelKetu,
     ].forEach((s) => s && applyLabelSpriteScale(s, sc));
     if (this.horizonCardinalLabels) {
       this.horizonCardinalLabels.forEach((c) => applyLabelSpriteScale(c.sprite, sc));
@@ -2544,6 +2674,8 @@ export class PlanetariumScene {
     if (this.horizonAyanaJunLabel) this.horizonAyanaJunLabel.visible = visible;
     if (this.horizonAyanaDecLabel) this.horizonAyanaDecLabel.visible = visible;
     if (this.horizonAyanaLabel) this.horizonAyanaLabel.visible = visible;
+    if (this.helioSeasonLabelRahu) this.helioSeasonLabelRahu.visible = visible;
+    if (this.helioSeasonLabelKetu) this.helioSeasonLabelKetu.visible = visible;
     if (this.horizonCardinalLabels) {
       this.horizonCardinalLabels.forEach((c) => { c.sprite.visible = visible; });
     }
@@ -2577,6 +2709,9 @@ export class PlanetariumScene {
     this.lunarPlaneDisk.visible = isGeo && this.showLunarPlane && (mode === 'nodes' || mode === 'overview');
     this.lunarPlaneMat.opacity = mode === 'nodes' ? 0.24 : 0.10;
     this.eclipticDiskMat.opacity = mode === 'nodes' ? 0.15 : 0.08;
+    if (this.helioEclipseGroup) {
+      this.helioEclipseGroup.visible = this.frameMode === 'heliocentric' && mode === 'helio-eclipses';
+    }
 
     if (animateCamera) {
       this.setCameraPreset(mode);
@@ -2611,6 +2746,7 @@ export class PlanetariumScene {
       'helio-overview':{ pos: [0.0, 11.4, 15.0], target: [0, 0, 0] },
       'helio-vakri':   { pos: [0.0, 16.2, 5.8],  target: [0, 0, 0] },
       'helio-seasons': { pos: [3.2, 1.4, 3.2],   target: [0, 0, 0] },
+      'helio-eclipses':{ pos: [0.0, 11.2, 10.2], target: [0, 0, 0] },
       'sky-overview':  { pos: [0.0, 9.8, 22.0],  target: [0, 2.0, 0] },
       'sky-lagnam':    { pos: [3.8, 6.8, 17.6],  target: [6.4, 0.7, 0.4] },
       'sky-ayanam':    { pos: [4.8, 7.2, 17.2],  target: [7.4, 0.4, 0.2] },
@@ -3219,6 +3355,74 @@ export class PlanetariumScene {
       const sunZodiacPt = new THREE.Vector3(sunDirFromEarth.x * R_NAK_OUT, 0.014, sunDirFromEarth.z * R_NAK_OUT);
       this.helioEarthSunRay.geometry.setFromPoints([earthEclPt, sunZodiacPt]);
       this.helioEarthSunRay.computeLineDistances();
+
+      // Eclipse Seasons overlay (only in 'helio-eclipses' focus mode)
+      if (this.helioEclipseGroup) {
+        const showEcSeasons = this.focusMode === 'helio-eclipses';
+        this.helioEclipseGroup.visible = showEcSeasons;
+        if (showEcSeasons) {
+          const rahuDir = new THREE.Vector3(Math.cos(rahuRadH), 0, -Math.sin(rahuRadH));
+          // Geocentric Sun is at rāhuḥ (+rahuDir) when Earth is at -rahuDir; at ketuḥ (-rahuDir) when Earth is at +rahuDir
+          const rahuSeasonCenterRad = rahuRadH + Math.PI;
+          const ketuSeasonCenterRad = rahuRadH;
+          this.helioEclipseArcRahu.rotation.y = rahuSeasonCenterRad;
+          this.helioEclipseArcKetu.rotation.y = ketuSeasonCenterRad;
+          const inSeasonNow = snap.nodes.sunDistToNode <= 18.5;
+          const nearRahu = snap.nodes.nearestNodeName && snap.nodes.nearestNodeName.startsWith('r');
+          this.helioEclipseArcRahu.userData.coreMat.opacity = (inSeasonNow && nearRahu) ? 0.76 : 0.46;
+          this.helioEclipseArcRahu.userData.haloMat.opacity = (inSeasonNow && nearRahu) ? 0.24 : 0.13;
+          this.helioEclipseArcKetu.userData.coreMat.opacity = (inSeasonNow && !nearRahu) ? 0.76 : 0.46;
+          this.helioEclipseArcKetu.userData.haloMat.opacity = (inSeasonNow && !nearRahu) ? 0.24 : 0.13;
+
+          const pRahuSeason = new THREE.Vector3(-rahuDir.x * R_EARTH_HELIO, 0.026, -rahuDir.z * R_EARTH_HELIO);
+          const pKetuSeason = new THREE.Vector3( rahuDir.x * R_EARTH_HELIO, 0.026,  rahuDir.z * R_EARTH_HELIO);
+          this.helioSeasonMarkRahu.position.copy(pRahuSeason);
+          this.helioSeasonMarkKetu.position.copy(pKetuSeason);
+
+          const axisSpan = R_EARTH_HELIO + 0.30;
+          this.helioSunNodeAxis.geometry.setFromPoints([
+            new THREE.Vector3(-rahuDir.x * axisSpan, 0.02, -rahuDir.z * axisSpan),
+            new THREE.Vector3( rahuDir.x * axisSpan, 0.02,  rahuDir.z * axisSpan),
+          ]);
+          this.helioSunNodeAxis.computeLineDistances();
+
+          // Earth's parallel Line of Nodes passing through Earth
+          const nodeHalfLen = 1.95;
+          const eNodeA = new THREE.Vector3(
+            earthHelioPos.x + rahuDir.x * nodeHalfLen,
+            0.028,
+            earthHelioPos.z + rahuDir.z * nodeHalfLen
+          );
+          const eNodeB = new THREE.Vector3(
+            earthHelioPos.x - rahuDir.x * nodeHalfLen,
+            0.028,
+            earthHelioPos.z - rahuDir.z * nodeHalfLen
+          );
+          this.helioEarthNodeLine.geometry.setFromPoints([eNodeA, eNodeB]);
+          const inSeason = snap.nodes.sunDistToNode <= 18.5;
+          this.helioEarthNodeMat.color.setHex(inSeason ? 0xff7b63 : 0xc585ff);
+          this.helioEarthNodeMat.opacity = inSeason ? 1.0 : 0.85;
+
+          // Compact ☊ & ☋ markers right on Earth's lunar ring
+          this.helioNodeDotRahu.position.set(
+            earthHelioPos.x + rahuDir.x * R_MOON_HELIO,
+            0.03,
+            earthHelioPos.z + rahuDir.z * R_MOON_HELIO
+          );
+          this.helioNodeDotKetu.position.set(
+            earthHelioPos.x - rahuDir.x * R_MOON_HELIO,
+            0.03,
+            earthHelioPos.z - rahuDir.z * R_MOON_HELIO
+          );
+
+          // Labels cleanly below Earth's orbit at the two Eclipse Season crossing points (clear of bhūmiḥ label above)
+          const lblR = R_EARTH_HELIO + 0.62;
+          this.helioSeasonLabelRahu.position.set(-rahuDir.x * lblR, -0.42, -rahuDir.z * lblR);
+          this.helioSeasonLabelKetu.position.set( rahuDir.x * lblR, -0.42,  rahuDir.z * lblR);
+          this.helioSeasonLabelRahu.visible = this.showLabels;
+          this.helioSeasonLabelKetu.visible = this.showLabels;
+        }
+      }
     } else {
       // 2. Sun position + Sunlight direction (Geocentric)
       this.sunGroup.position.copy(sunPos);

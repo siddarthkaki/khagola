@@ -1051,6 +1051,15 @@ body:not(.horizon-mode) .toggle-sky-only {
   accent-color: var(--cyan);
 }
 
+.toggle-check.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.toggle-check.is-disabled input {
+  cursor: not-allowed;
+}
+
 .parallax-row {
   padding-top: 4px;
   border-top: 1px solid rgba(140, 175, 240, 0.12);
