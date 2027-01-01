@@ -90,15 +90,14 @@ code {
 
 .loading-orbit {
   position: relative;
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 14px;
+  width: 60px;
+  height: 60px;
+  margin: 10px auto 20px;
   border-radius: 50%;
-  border: 1.5px solid rgba(114, 194, 255, 0.35);
-  animation: spin 2.2s linear infinite;
+  border: 1.5px solid rgba(82, 200, 255, 0.5);
 }
 
-.loading-earth {
+.loading-sun {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -106,23 +105,56 @@ code {
   height: 16px;
   margin: -8px 0 0 -8px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #73c5ff, #1d57b8);
+  background: radial-gradient(circle at 38% 35%, #fff8d6, #ffd269 60%, #f29b2e);
+  box-shadow: 0 0 14px rgba(255, 210, 105, 0.72);
 }
 
-.loading-moon {
+.loading-earth-arm {
   position: absolute;
-  top: -5px;
+  inset: 0;
+  animation: spin-ccw 3.2s linear infinite;
+}
+
+.loading-earth {
+  position: absolute;
+  top: -5.75px;
   left: 50%;
   width: 10px;
   height: 10px;
   margin-left: -5px;
   border-radius: 50%;
-  background: #ffd269;
-  box-shadow: 0 0 12px #ffd269;
+  background: radial-gradient(circle at 35% 35%, #73c5ff, #1d57b8);
+}
+
+.loading-moon-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  border: 1px solid rgba(219, 234, 255, 0.48);
+  animation: spin-ccw 0.95s linear infinite;
+}
+
+.loading-moon {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #eef5ff;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes spin-ccw {
+  to { transform: rotate(-360deg); }
 }
 
 .loading-card h2 {
