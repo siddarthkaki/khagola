@@ -2680,12 +2680,15 @@ function initMobileSheetDrag() {
     }
   });
 
-  window.addEventListener('resize', () => {
+  const onViewportResize = () => {
     if (!state.sheetDragging) {
       syncMobileSheetLayout(false);
     }
     syncPhenomenonStripCenter();
-  });
+    state.scene?.resize();
+  };
+  window.addEventListener('resize', onViewportResize);
+  window.visualViewport?.addEventListener('resize', onViewportResize);
 }
 
 init();

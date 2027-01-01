@@ -9,6 +9,7 @@
   <meta name="description" content="खगोलः (khagolaḥ) — Interactive 3D Planetarium for jyotiṣa-siddhāntaḥ with bhūkendrikam (geocentric), sūryakendrikam (heliocentric), and khagoladarśanam (sky dome) frames, pañcāṅgam, navagrahāḥ, and grahaṇam finder. Based on NASA SPICE ephemeris and ESA Hipparcos star catalog. 100% browser-local." />
   <link rel="canonical" href="https://khagola.siddarthkaki.com/" />
   <meta name="theme-color" content="#0a1020" />
+  <meta name="color-scheme" content="dark" />
 
   <!-- Open Graph & Social Link Preview -->
   <meta property="og:type" content="website" />
@@ -1019,6 +1020,9 @@
 
   <!-- Guided Introductory Tour Overlay -->
   <div id="tour-overlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-hidden="true">
+    <svg id="tour-scrim" class="tour-scrim" aria-hidden="true" preserveAspectRatio="none">
+      <path id="tour-scrim-path" fill="rgba(4, 8, 18, 0.68)" fill-rule="evenodd" />
+    </svg>
     <div id="tour-spotlight" class="tour-spotlight hidden" aria-hidden="true"></div>
     <div id="tour-card" class="tour-card">
       <div class="tour-card-head">

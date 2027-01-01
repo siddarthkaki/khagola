@@ -37,6 +37,7 @@ const TOUR_STEPS = [
     selector: '.frame-switcher',
     preferPos: 'bottom',
     pad: 6,
+    collapseMobile: true,
   },
   {
     id: 'phenomena',
@@ -48,6 +49,7 @@ const TOUR_STEPS = [
     selector: '#phenomenon-strip-wrap',
     preferPos: 'bottom',
     pad: 6,
+    collapseMobile: true,
   },
   {
     id: 'almanac',
@@ -146,6 +148,8 @@ export class GuidedTour {
     this._lastStepNavAt = 0;
 
     this.overlay = document.getElementById('tour-overlay');
+    this.scrimEl = document.getElementById('tour-scrim');
+    this.scrimPath = document.getElementById('tour-scrim-path');
     this.spotlight = document.getElementById('tour-spotlight');
     this.card = document.getElementById('tour-card');
     this.kickerEl = document.getElementById('tour-kicker');
@@ -185,6 +189,7 @@ export class GuidedTour {
     this.btnBack?.addEventListener('click', () => this.prev());
     this.btnSkip?.addEventListener('click', () => this.finish(true));
     this.btnClose?.addEventListener('click', () => this.finish(true));
+    this.card?.addEventListener('click', (e) => e.stopPropagation());
     this.overlay.addEventListener('click', (e) => {
       if (e.target === this.overlay) {
         if (performance.now() - this._lastStepNavAt < 400) return;
@@ -192,6 +197,9 @@ export class GuidedTour {
       }
     });
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onResize);
+    window.visualViewport?.addEventListener('resize', this._onResize);
+    window.visualViewport?.addEventListener('scroll', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
   }
 
@@ -217,10 +225,18 @@ export class GuidedTour {
     this.active = true;
     this.index = Math.max(0, Math.min(TOUR_STEPS.length - 1, fromIndex));
     this._lastStepNavAt = performance.now();
+    this.card?.classList.add('no-anim');
+    this.spotlight?.classList.add('no-anim');
     this.overlay.classList.remove('hidden');
     this.overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('tour-active');
     this._renderStep();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        this.card?.classList.remove('no-anim');
+        this.spotlight?.classList.remove('no-anim');
+      });
+    });
   }
 
   next() {
@@ -308,7 +324,8 @@ export class GuidedTour {
     this.btnSkip.classList.toggle('hidden', isLast);
     this.btnNext.textContent = isLast ? 'Start Exploring ✓' : (this.index === 0 ? 'Start Tour →' : 'Next →');
 
-    // Wait a frame (and scroll settle if needed) before measuring target bounds
+    // Position immediately to avoid (0, 0) flash, then refine after layout/scroll settles
+    this._positionCurrent();
     requestAnimationFrame(() => {
       if (step.scrollTarget) {
         const scrollEl = document.querySelector(step.scrollTarget);
@@ -320,23 +337,51 @@ export class GuidedTour {
     });
   }
 
+  _updateScrim(vw, vh, hole) {
+    if (!this.scrimEl || !this.scrimPath) return;
+    const W = Math.max(1, Math.round(vw));
+    const H = Math.max(1, Math.round(vh));
+    this.scrimEl.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const outer = `M0,0 H${W} V${H} H0 Z`;
+    if (!hole) {
+      this.scrimPath.setAttribute('d', outer);
+      return;
+    }
+    const x = Math.max(0, Math.round(hole.x));
+    const y = Math.max(0, Math.round(hole.y));
+    const w = Math.max(0, Math.min(W - x, Math.round(hole.w)));
+    const h = Math.max(0, Math.min(H - y, Math.round(hole.h)));
+    const r = Math.min(12, Math.floor(w / 2), Math.floor(h / 2));
+    // Rounded-rect cutout path (evenodd rule punches a crisp hole without 9999px box-shadows)
+    const inner =
+      `M${x + r},${y} ` +
+      `H${x + w - r} A${r},${r} 0 0 1 ${x + w},${y + r} ` +
+      `V${y + h - r} A${r},${r} 0 0 1 ${x + w - r},${y + h} ` +
+      `H${x + r} A${r},${r} 0 0 1 ${x},${y + h - r} ` +
+      `V${y + r} A${r},${r} 0 0 1 ${x + r},${y} Z`;
+    this.scrimPath.setAttribute('d', `${outer} ${inner}`);
+  }
+
   _positionCurrent() {
     if (!this.active) return;
     const step = TOUR_STEPS[this.index];
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const isMob = this.hooks.isMobile ? this.hooks.isMobile() : vw <= 860;
+    const ovRect = this.overlay.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const vw = ovRect.width || document.documentElement.clientWidth || window.innerWidth;
+    const rawVh = ovRect.height || document.documentElement.clientHeight || window.innerHeight;
+    const vh = vv && vv.height > 200 ? Math.min(rawVh, vv.height) : rawVh;
+    const isMob = this.hooks.isMobile ? this.hooks.isMobile() : vw <= 900;
     const targetEl = this._getTargetElement(step);
 
-    const cardRect = this.card.getBoundingClientRect();
-    const cw = Math.min(cardRect.width || 350, vw - 24);
-    const ch = cardRect.height || 210;
-    const margin = 14;
+    const cw = Math.min(this.card.offsetWidth || this.card.getBoundingClientRect().width || 350, vw - 24);
+    const ch = Math.min(this.card.offsetHeight || this.card.getBoundingClientRect().height || 210, vh - 24);
+    const margin = 12;
 
     if (!targetEl) {
-      // Centered welcome card (no spotlight box)
+      // Centered welcome card (full dark scrim, no spotlight cutout)
       this.overlay.classList.add('is-centered');
       this.spotlight.classList.add('hidden');
+      this._updateScrim(vw, rawVh, null);
       this.card.style.left = `${Math.max(margin, Math.round((vw - cw) / 2))}px`;
       this.card.style.top = `${Math.max(margin, Math.round((vh - ch) / 2))}px`;
       return;
@@ -345,11 +390,12 @@ export class GuidedTour {
     this.overlay.classList.remove('is-centered');
     const tr = targetEl.getBoundingClientRect();
     const pad = step.pad ?? 6;
-    const sx = Math.max(4, tr.left - pad);
-    const sy = Math.max(4, tr.top - pad);
+    const sx = Math.max(4, tr.left - ovRect.left - pad);
+    const sy = Math.max(4, tr.top - ovRect.top - pad);
     const sw = Math.min(vw - sx - 4, tr.width + pad * 2);
     const sh = Math.min(vh - sy - 4, tr.height + pad * 2);
 
+    this._updateScrim(vw, rawVh, { x: sx, y: sy, w: sw, h: sh });
     this.spotlight.classList.remove('hidden');
     this.spotlight.style.left = `${Math.round(sx)}px`;
     this.spotlight.style.top = `${Math.round(sy)}px`;
