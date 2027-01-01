@@ -202,7 +202,7 @@ export const GLOSSARY_TERMS = Object.freeze([
     cat: 'nodes',
     focus: 'nodes',
     keywords: 'sphuta madhyama true mean osculating node equation of center',
-    def: 'sphuṭaḥ denotes the true instantaneous position (e.g., True rāhuḥ from SPICE r × v), whereas madhyamaḥ denotes the smooth uniform-rate mean motion (Mean rāhuḥ, differing from True by up to ~1.7°).',
+    def: 'sphuṭaḥ denotes the true instantaneous position (e.g., true rāhuḥ from SPICE r × v), whereas madhyamaḥ denotes the smooth uniform-rate mean motion (mean rāhuḥ, differing from true by up to ~1.7°).',
   },
   {
     term: 'sūryagrahaṇam',

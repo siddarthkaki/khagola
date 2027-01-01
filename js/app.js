@@ -22,6 +22,7 @@ import {
 } from './jyotisha-engine.js';
 import { PlanetariumScene } from './planetarium-scene.js';
 import { GLOSSARY_CATEGORIES, GLOSSARY_TERMS, normalizeGlossaryQuery } from './glossary-db.js';
+import { GuidedTour } from './tour.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -363,6 +364,61 @@ async function init() {
       $('loading-overlay').classList.add('hidden');
       state.scene.resize();
     }, 180);
+
+    // Initialize Guided Introductory Tour (auto-runs once on first visit unless opening a permalink)
+    state.tour = new GuidedTour({
+      getScriptMode: () => state.scriptMode,
+      isMobile: () => isMobileViewport(),
+      captureState: () => ({
+        tab: state.activeTab,
+        sidebarCollapsed: $('inspector-panel')?.classList.contains('collapsed') || false,
+        sheetHeightPx: state.sheetHeightPx,
+      }),
+      prepareStep: (step) => {
+        $('label-popover')?.classList.add('hidden');
+        const isMob = isMobileViewport();
+        const targetTab = isMob ? (step.mobileTab || step.tab) : step.tab;
+        if (targetTab) {
+          const panel = $('inspector-panel');
+          if (panel && panel.classList.contains('collapsed')) {
+            panel.classList.remove('collapsed');
+            state.scene?.resize();
+            syncPhenomenonStripCenter();
+          }
+          switchTab(targetTab);
+          const scroller = document.querySelector('.panel-scroll');
+          if (scroller) scroller.scrollTop = 0;
+        }
+        if (isMob) {
+          const { wsH } = getMobileSheetBounds();
+          if (step.expandMobile) {
+            setMobileSheetHeight(Math.round(wsH * 0.48), { animate: false });
+          } else if (step.collapseMobile) {
+            setMobileSheetHeight(Math.round(wsH * 0.24), { animate: false });
+          }
+        }
+      },
+      onFinish: ({ savedState }) => {
+        if (savedState?.tab && savedState.tab !== state.activeTab) {
+          switchTab(savedState.tab);
+        }
+        if (savedState?.sidebarCollapsed) {
+          $('inspector-panel')?.classList.add('collapsed');
+          state.scene?.resize();
+          syncPhenomenonStripCenter();
+        }
+        if (isMobileViewport() && Number.isFinite(savedState?.sheetHeightPx)) {
+          setMobileSheetHeight(savedState.sheetHeightPx, { animate: true });
+        }
+      },
+    });
+    const urlParams = new URLSearchParams(window.location.search);
+    const forceTour = urlParams.get('tour') === '1';
+    if (forceTour || (!state.tour.hasSeen() && !window.location.search)) {
+      setTimeout(() => {
+        state.tour?.start(0);
+      }, 650);
+    }
 
     // Expose debug handle for automated verification
     window.__JYOTISHA__ = { state, jumpToUtcIso, refreshFrame, setMobileSheetHeight, setLabelScale, buildPermalinkUrl };
@@ -2023,6 +2079,9 @@ function bindEvents() {
 
   // Shareable permalink button (🔗)
   $('btn-share-link')?.addEventListener('click', () => copyPermalink());
+
+  // Guided Introductory Tour relaunch button in Guide (paricayaḥ) tab
+  $('btn-start-tour')?.addEventListener('click', () => state.tour?.start(0));
 
   // Searchable Glossary quick-open (?) + live search + category filters + 3D focus links
   $('btn-open-glossary')?.addEventListener('click', () => {

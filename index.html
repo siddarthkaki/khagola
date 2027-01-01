@@ -689,7 +689,7 @@
         <!-- TAB 3: EVENTS, AYANAMSA, LOCATION & SPICE KERNEL -->
         <section id="tab-controls" class="tab-pane">
           <!-- Mobile Time Controls Mirror -->
-          <div class="control-box mobile-only-block">
+          <div id="mobile-time-controls" class="control-box mobile-only-block">
             <div class="control-title">Time &amp; Playback</div>
             <div class="mobile-time-row">
               <button id="m-btn-play" class="play-btn">▶</button>
@@ -891,6 +891,16 @@
 
         <!-- TAB 4: SIDDHANTA GUIDE & SEARCHABLE GLOSSARY -->
         <section id="tab-guide" class="tab-pane">
+          <div class="guide-block tour-launch-block">
+            <div class="tour-launch-row">
+              <div>
+                <h3 style="margin-bottom:2px;">Guided Introductory Tour</h3>
+                <p class="muted-small" style="margin:0;">Step-by-step walkthrough of the khagolaḥ software.</p>
+              </div>
+              <button type="button" id="btn-start-tour" class="chip-btn accent" style="flex-shrink:0;">Start Tour ▶</button>
+            </div>
+          </div>
+
           <div class="guide-block" id="glossary-section">
             <div class="glossary-header">
               <h3><span data-deva="कोशः" data-iast="kośaḥ">kośaḥ</span> • Searchable Glossary</h3>
@@ -996,6 +1006,30 @@
         </section>
       </div>
     </aside>
+  </div>
+
+  <!-- Guided Introductory Tour Overlay -->
+  <div id="tour-overlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-hidden="true">
+    <div id="tour-spotlight" class="tour-spotlight hidden" aria-hidden="true"></div>
+    <div id="tour-card" class="tour-card">
+      <div class="tour-card-head">
+        <span id="tour-kicker" class="tour-kicker">Welcome</span>
+        <div class="tour-head-right">
+          <span id="tour-step-count" class="tour-step-count">1 / 9</span>
+          <button type="button" id="tour-btn-close" class="tour-close-btn" aria-label="Close guided tour" title="Close tour (Esc)">✕</button>
+        </div>
+      </div>
+      <h3 id="tour-title" class="tour-title">svāgatam — Welcome to खगोलः • khagolaḥ</h3>
+      <p id="tour-body" class="tour-body"></p>
+      <div class="tour-card-foot">
+        <div id="tour-dots" class="tour-dots" role="tablist" aria-label="Tour steps"></div>
+        <div class="tour-actions">
+          <button type="button" id="tour-btn-skip" class="chip-btn">Skip</button>
+          <button type="button" id="tour-btn-back" class="chip-btn hidden">← Back</button>
+          <button type="button" id="tour-btn-next" class="chip-btn accent">Start Tour →</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>
