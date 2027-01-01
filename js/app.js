@@ -542,7 +542,12 @@ function renderUI(snap, hasBoundaries) {
     : (p.tithi.index === 14 || p.tithi.index === 29 ? p.tithi.name : `${p.tithi.pakshaStem}-${p.tithi.name}`);
   const nakText = isDeva ? p.nakshatra.deva : p.nakshatra.name;
 
-  // Mobile live pill
+  // Mobile live pill (compact local date + timezone + tithiḥ + nakṣatram)
+  if ($('mobile-pill-date')) {
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][localTime.month - 1];
+    $('mobile-pill-date').textContent = `${mon} ${pad2(localTime.day)} ${pad2(localTime.hour)}:${pad2(localTime.minute)} ${localTime.tzName}`;
+  }
   $('mobile-pill-tithi').textContent = tithiText;
   $('mobile-pill-nak').textContent = `${nakText} ${isDeva ? 'पा' : 'P'}${p.nakshatra.pada}`;
 
@@ -1162,6 +1167,7 @@ function setSpeedUI(val, rememberForFrame = true) {
     }
     if ($('speed-select')) $('speed-select').value = 'sunrise';
     if ($('m-speed-select')) $('m-speed-select').value = 'sunrise';
+    if ($('mf-speed-select')) $('mf-speed-select').value = 'sunrise';
     if (rememberForFrame && state.engine && state.spk.isCached(state.et)) {
       state.et = state.engine.findGeometricSunriseEt(state.et, state.observer);
       refreshFrame(true, true);
@@ -1178,6 +1184,7 @@ function setSpeedUI(val, rememberForFrame = true) {
   }
   if ($('speed-select')) $('speed-select').value = String(num);
   if ($('m-speed-select')) $('m-speed-select').value = String(num);
+  if ($('mf-speed-select')) $('mf-speed-select').value = String(num);
   syncAyanaTimelapseBtn();
 }
 
@@ -1766,6 +1773,7 @@ function setPlaying(play) {
   const icon = play ? '⏸' : '▶';
   $('btn-play').textContent = icon;
   $('m-btn-play').textContent = icon;
+  if ($('mf-btn-play')) $('mf-btn-play').textContent = icon;
   syncAyanaTimelapseBtn();
   if (!play) refreshFrame(true, true);
 }
@@ -1832,6 +1840,7 @@ function bindEvents() {
     if (!state.showAyanaArc) setAyanaArcVisibleUI(true, false);
     state.direction = 1;
     if ($('btn-reverse')) $('btn-reverse').textContent = 'Fwd';
+    if ($('mf-btn-reverse')) $('mf-btn-reverse').textContent = 'Fwd';
     setSpeedUI('sunrise', true);
     setPlaying(true);
   });
@@ -2068,18 +2077,25 @@ function bindEvents() {
   // Playback controls (desktop + mobile)
   $('btn-play').addEventListener('click', () => setPlaying(!state.playing));
   $('m-btn-play').addEventListener('click', () => setPlaying(!state.playing));
+  $('mf-btn-play')?.addEventListener('click', () => setPlaying(!state.playing));
 
-  $('btn-reverse').addEventListener('click', (e) => {
+  const onToggleReverse = () => {
     state.direction *= -1;
-    e.currentTarget.textContent = state.direction > 0 ? 'Fwd' : 'Rev';
-  });
+    const lbl = state.direction > 0 ? 'Fwd' : 'Rev';
+    if ($('btn-reverse')) $('btn-reverse').textContent = lbl;
+    if ($('mf-btn-reverse')) $('mf-btn-reverse').textContent = lbl;
+  };
+  $('btn-reverse').addEventListener('click', onToggleReverse);
+  $('mf-btn-reverse')?.addEventListener('click', onToggleReverse);
 
   $('speed-select').addEventListener('change', (e) => setSpeedUI(e.target.value, true));
   $('m-speed-select').addEventListener('change', (e) => setSpeedUI(e.target.value, true));
+  $('mf-speed-select')?.addEventListener('change', (e) => setSpeedUI(e.target.value, true));
 
   const onNow = () => { setPlaying(false); jumpToUtcIso(null); };
   $('btn-now').addEventListener('click', onNow);
   $('m-btn-now').addEventListener('click', onNow);
+  $('mf-btn-now')?.addEventListener('click', onNow);
 
   const onDatePick = (val) => {
     if (!val) return;
@@ -2150,6 +2166,7 @@ function bindEvents() {
     setSpeedUI(31557600, true); // 1 year/sec
     state.direction = 1;
     $('btn-reverse').textContent = 'Fwd';
+    if ($('mf-btn-reverse')) $('mf-btn-reverse').textContent = 'Fwd';
     setPlaying(true);
   });
 

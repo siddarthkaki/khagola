@@ -254,9 +254,30 @@
 
       <!-- Quick Mobile Summary Pill (visible on mobile when sheet collapsed) -->
       <div id="mobile-live-pill" class="mobile-live-pill">
+        <span id="mobile-pill-date" class="mobile-pill-date">—</span>
+        <span class="pill-sep">•</span>
         <span id="mobile-pill-tithi">—</span>
         <span class="pill-sep">•</span>
         <span id="mobile-pill-nak">—</span>
+      </div>
+
+      <!-- Compact Floating Mobile Time Playback & Navigation Bar -->
+      <div id="mobile-time-dock" class="mobile-time-dock" aria-label="Quick time playback and navigation">
+        <button id="mf-btn-play" type="button" class="play-btn" title="Play / Pause simulation" aria-label="Play or pause">▶</button>
+        <button id="mf-btn-reverse" type="button" class="chip-btn" title="Toggle forward / reverse time">Fwd</button>
+        <select id="mf-speed-select" class="speed-select" aria-label="Simulation speed">
+          <option value="60">1m/s</option>
+          <option value="3600">1h/s</option>
+          <option value="21600">6h/s</option>
+          <option value="86400" selected>1d/s</option>
+          <option value="604800">1w/s</option>
+          <option value="2592000">1mo/s</option>
+          <option value="31557600">1y/s</option>
+          <option value="sunrise">☀ Sunrise</option>
+        </select>
+        <button type="button" class="chip-btn" data-step-days="-1" title="Back 1 day">−1d</button>
+        <button type="button" class="chip-btn" data-step-days="1" title="Forward 1 day">+1d</button>
+        <button id="mf-btn-now" type="button" class="chip-btn accent" title="Jump to Now">Now</button>
       </div>
 
       <!-- Floating Timeline Dock (Desktop; on mobile also accessible in Time tab + quick play bar) -->

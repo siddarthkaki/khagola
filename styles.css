@@ -622,6 +622,7 @@ body:not(.horizon-mode) .toggle-sky-only {
 }
 
 .mobile-live-pill,
+.mobile-time-dock,
 .sheet-handle-bar,
 .mobile-only-block {
   display: none;
@@ -2081,6 +2082,7 @@ input[type="range"] {
   }
 
   .stage-wrap.stage-tight .mobile-live-pill,
+  .stage-wrap.stage-tight .mobile-time-dock,
   .stage-wrap.stage-tight .concept-hud,
   .stage-wrap.stage-tight .eclipse-banner {
     opacity: 0;
@@ -2119,7 +2121,7 @@ input[type="range"] {
 
   .eclipse-banner {
     top: auto;
-    bottom: calc(var(--sheet-h, 38%) + 42px);
+    bottom: calc(var(--sheet-h, 38%) + 88px);
     right: 8px;
     left: 8px;
     justify-content: center;
@@ -2132,25 +2134,79 @@ input[type="range"] {
     align-items: center;
     gap: 6px;
     position: absolute;
-    bottom: calc(var(--sheet-h, 38%) + 8px);
+    bottom: calc(var(--sheet-h, 38%) + 54px);
     left: 50%;
     transform: translateX(-50%);
     z-index: 12;
-    padding: 5px 12px;
+    padding: 4px 11px;
     border-radius: 999px;
     background: rgba(9, 14, 28, 0.85);
     border: 1px solid var(--border-strong);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--text);
     white-space: nowrap;
-    max-width: calc(100vw - 20px);
+    max-width: calc(100vw - 16px);
     overflow: hidden;
     text-overflow: ellipsis;
     transition: opacity 0.15s ease;
   }
 
+  .mobile-pill-date {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--gold);
+  }
+
+  .mobile-time-dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--sheet-h, 38%) + 8px);
+    z-index: 14;
+    padding: 5px 7px;
+    border-radius: 12px;
+    background: rgba(10, 16, 32, 0.88);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.15s ease;
+  }
+
+  .mobile-time-dock .play-btn {
+    width: 30px;
+    height: 28px;
+    padding: 0;
+    font-size: 0.78rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .mobile-time-dock .speed-select {
+    flex: 1 1 auto;
+    min-width: 64px;
+    height: 28px;
+    line-height: 26px;
+    padding: 0 6px 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .mobile-time-dock .chip-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
   .workspace.sheet-animating .mobile-live-pill,
+  .workspace.sheet-animating .mobile-time-dock,
   .workspace.sheet-animating .eclipse-banner {
     transition: bottom 0.22s ease, opacity 0.15s ease;
   }
