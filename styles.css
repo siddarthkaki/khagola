@@ -1202,6 +1202,117 @@ body:not(.horizon-mode) .toggle-sky-only {
   line-height: 1.35;
 }
 
+/* Eclipse Local Details & Contact Times Card */
+.eclipse-detail-card {
+  background: rgba(54, 14, 28, 0.72);
+  border: 1px solid rgba(255, 102, 130, 0.42);
+  border-radius: 11px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--text);
+}
+
+.eclipse-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.eclipse-detail-title {
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #ffe3e8;
+}
+
+.eclipse-vis-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.eclipse-vis-pill.visible {
+  background: rgba(56, 224, 196, 0.18);
+  border: 1px solid rgba(56, 224, 196, 0.45);
+  color: #88ffea;
+}
+
+.eclipse-vis-pill.hidden-loc {
+  background: rgba(160, 178, 212, 0.14);
+  border: 1px solid rgba(160, 178, 212, 0.30);
+  color: var(--text-muted);
+}
+
+.eclipse-detail-summary {
+  font-size: 0.75rem;
+  line-height: 1.38;
+  color: #f3cfd7;
+}
+
+.eclipse-contacts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 130, 154, 0.22);
+}
+
+.eclipse-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 16, 30, 0.65);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 0.73rem;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.eclipse-contact-row:hover {
+  background: rgba(255, 110, 140, 0.16);
+  border-color: rgba(255, 130, 154, 0.45);
+}
+
+.eclipse-contact-row.is-max {
+  border-color: rgba(246, 185, 76, 0.45);
+  background: rgba(42, 28, 12, 0.55);
+}
+
+.eclipse-contact-row.below-horizon {
+  opacity: 0.62;
+}
+
+.eclipse-contact-name {
+  font-weight: 600;
+  color: #ffe8ed;
+}
+
+.eclipse-contact-time {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.eclipse-contact-alt {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--text-dim);
+  margin-left: 5px;
+}
+
 /* Mini 2-col Metrics Grid */
 .mini-grid {
   display: grid;

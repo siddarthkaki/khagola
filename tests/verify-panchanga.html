@@ -164,6 +164,26 @@
       const dLag2h = mod360(sUjj2h.horizon.lagnam.lonSidDeg - lagUjj.lonSidDeg);
       add('2024-04-08 Ujjain Sky', 'lagnam +2h sidereal advance', '20°–40°', `${dLag2h.toFixed(2)}° (${lagUjj.rashi.name} → ${sUjj2h.horizon.lagnam.rashi.name})`, dLag2h > 20 && dLag2h < 40 ? 0 : 99, 1.0);
 
+      // --- CASE 7: Eclipse Finder (grahaṇam) & Exact Observer-Local Contact Times vs. NASA ---
+      const dallas = { id: 'dallas', name: 'Dallas, TX', short: 'Dallas', lat: 32.7767, lon: -96.7970, timeZone: 'America/Chicago', tzOffsetMin: -300, tzLabel: 'CDT' };
+      const et2024Start = lsk.str2et('2024-01-01T00:00:00Z');
+      const sol2024 = await engine.findNextEclipse(et2024Start, 'solar', +1, { observer: dallas, visibleOnly: true });
+      const secDiff = (dGot, isoRef) => Math.abs((dGot.getTime() - Date.parse(isoRef)) / 1000);
+      add('2024-04-08 Dallas Solar', 'findNextEclipse date & kind', '2024-04-08 total', sol2024 ? `${sol2024.localMaxDate.toISOString().slice(0, 10)} ${sol2024.localKind}` : 'null', null);
+      add('2024-04-08 Dallas Solar', 'Obscuration (100% total)', '100.0%', sol2024 ? `${(sol2024.obscuration * 100).toFixed(1)}%` : 'null', null);
+      add('2024-04-08 Dallas Solar', 'C1 sparśaḥ UTC (NASA 17:23:17)', '17:23:17Z', sol2024?.contacts?.c1?.date?.toISOString().slice(11, 19) + 'Z', sol2024?.contacts?.c1 ? secDiff(sol2024.contacts.c1.date, '2024-04-08T17:23:17Z') / 60 : 99, 0.5);
+      add('2024-04-08 Dallas Solar', 'C2 sammīlanam UTC (NASA 18:40:42)', '18:40:42Z', sol2024?.contacts?.c2?.date?.toISOString().slice(11, 19) + 'Z', sol2024?.contacts?.c2 ? secDiff(sol2024.contacts.c2.date, '2024-04-08T18:40:42Z') / 60 : 99, 0.5);
+      add('2024-04-08 Dallas Solar', 'Max madhyam UTC (NASA 18:42:37)', '18:42:37Z', sol2024?.contacts?.max?.date?.toISOString().slice(11, 19) + 'Z', sol2024?.contacts?.max ? secDiff(sol2024.contacts.max.date, '2024-04-08T18:42:37Z') / 60 : 99, 0.5);
+      add('2024-04-08 Dallas Solar', 'C3 unmīlanam UTC (NASA 18:44:33)', '18:44:33Z', sol2024?.contacts?.c3?.date?.toISOString().slice(11, 19) + 'Z', sol2024?.contacts?.c3 ? secDiff(sol2024.contacts.c3.date, '2024-04-08T18:44:33Z') / 60 : 99, 0.5);
+      add('2024-04-08 Dallas Solar', 'C4 mokṣaḥ UTC (NASA 20:02:40)', '20:02:40Z', sol2024?.contacts?.c4?.date?.toISOString().slice(11, 19) + 'Z', sol2024?.contacts?.c4 ? secDiff(sol2024.contacts.c4.date, '2024-04-08T20:02:40Z') / 60 : 99, 0.5);
+
+      const et2025Start = lsk.str2et('2025-01-01T00:00:00Z');
+      const lun2025 = await engine.findNextEclipse(et2025Start, 'lunar', +1, { observer: dallas, visibleOnly: true });
+      add('2025-03-14 Lunar', 'findNextEclipse date & kind', '2025-03-14 total', lun2025 ? `${lun2025.localMaxDate.toISOString().slice(0, 10)} ${lun2025.globalKind}` : 'null', null);
+      add('2025-03-14 Lunar', 'U1 sparśaḥ UTC (NASA 05:09:33)', '05:09:33Z', lun2025?.contacts?.u1?.date?.toISOString().slice(11, 19) + 'Z', lun2025?.contacts?.u1 ? secDiff(lun2025.contacts.u1.date, '2025-03-14T05:09:33Z') / 60 : 99, 2.0);
+      add('2025-03-14 Lunar', 'Max madhyam UTC (NASA 06:58:43)', '06:58:43Z', lun2025?.contacts?.max?.date?.toISOString().slice(11, 19) + 'Z', lun2025?.contacts?.max ? secDiff(lun2025.contacts.max.date, '2025-03-14T06:58:43Z') / 60 : 99, 1.5);
+      add('2025-03-14 Lunar', 'U4 mokṣaḥ UTC (NASA 08:47:48)', '08:47:48Z', lun2025?.contacts?.u4?.date?.toISOString().slice(11, 19) + 'Z', lun2025?.contacts?.u4 ? secDiff(lun2025.contacts.u4.date, '2025-03-14T08:47:48Z') / 60 : 99, 2.0);
+
       const tbody = document.getElementById('tbody');
       let passed = 0;
       for (const r of rows) {

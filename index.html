@@ -601,7 +601,36 @@
             </div>
           </div>
 
-          <div id="local-eclipse-card" class="vasara-notice hidden"></div>
+          <div id="local-eclipse-card" class="eclipse-detail-card hidden"></div>
+
+          <div class="control-box" id="eclipse-finder-box">
+            <div class="control-row">
+              <div class="control-title" style="margin:0;"><span data-deva="ग्रहणम्" data-iast="grahaṇam">grahaṇam</span> — Eclipse Finder</div>
+              <label class="toggle-check" title="Scan forward/backward until an eclipse visible from your selected location is found">
+                <input id="chk-eclipse-local-only" type="checkbox" />
+                <span>Visible in <span id="eclipse-loc-name">Ujjain</span></span>
+              </label>
+            </div>
+            <div class="preset-btn-grid">
+              <button type="button" class="preset-btn" data-find-eclipse="solar" data-eclipse-dir="-1">
+                <strong>← Prev Solar</strong>
+                <span data-deva="सूर्यग्रहणम्" data-iast="sūryagrahaṇam">sūryagrahaṇam</span>
+              </button>
+              <button type="button" class="preset-btn accent" data-find-eclipse="solar" data-eclipse-dir="1">
+                <strong>Next Solar →</strong>
+                <span data-deva="सूर्यग्रहणम्" data-iast="sūryagrahaṇam">sūryagrahaṇam</span>
+              </button>
+              <button type="button" class="preset-btn" data-find-eclipse="lunar" data-eclipse-dir="-1">
+                <strong>← Prev Lunar</strong>
+                <span data-deva="चन्द्रग्रहणम्" data-iast="candragrahaṇam">candragrahaṇam</span>
+              </button>
+              <button type="button" class="preset-btn accent" data-find-eclipse="lunar" data-eclipse-dir="1">
+                <strong>Next Lunar →</strong>
+                <span data-deva="चन्द्रग्रहणम्" data-iast="candragrahaṇam">candragrahaṇam</span>
+              </button>
+            </div>
+            <div id="eclipse-finder-status" class="muted-small">Jump to any past or future eclipse (1950–2050) with exact local contact times.</div>
+          </div>
 
           <div class="control-box">
             <div class="control-title">Try Node Experiments</div>

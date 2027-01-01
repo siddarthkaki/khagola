@@ -194,6 +194,13 @@ function formatTimeForObserver(date, observer) {
   return `${String(lt.hour).padStart(2, '0')}:${String(lt.minute).padStart(2, '0')}`;
 }
 
+function formatTimeSecForObserver(date, observer) {
+  if (!date) return '—';
+  const lt = getObserverLocalTime(date, observer);
+  const sec = date.getUTCSeconds();
+  return `${String(lt.hour).padStart(2, '0')}:${String(lt.minute).padStart(2, '0')}:${String(sec).padStart(2, '0')} ${lt.tzName}`;
+}
+
 function formatDateTimeForObserver(date, observer) {
   if (!date) return '—';
   const lt = getObserverLocalTime(date, observer);
@@ -769,16 +776,81 @@ function renderUI(snap, hasBoundaries) {
   $('val-sep-topo').textContent = `Topocentric (${shortName}) — ${snap.topoSep3dDeg.toFixed(2)}°`;
   $('val-parallax-delta').textContent = `Δλ ${snap.moonParallaxLonDeg >= 0 ? '+' : ''}${snap.moonParallaxLonDeg.toFixed(2)}°`;
 
-  // Eclipse Banner & Local Visibility Card
+  // Eclipse Banner & Local Contact Times Card
   const eb = $('eclipse-banner');
   const localEc = $('local-eclipse-card');
+  if ($('eclipse-loc-name')) $('eclipse-loc-name').textContent = shortName;
   if (nodes.eclipseStatus) {
     eb.classList.remove('hidden');
     const ecLabel = isDeva ? nodes.eclipseStatus.labelDeva : nodes.eclipseStatus.label;
     const ecNode = isDeva ? nodes.eclipseStatus.nodeDeva : nodes.eclipseStatus.node;
     $('eclipse-banner-text').textContent = `${ecLabel} near ${ecNode} (geo ${nodes.eclipseStatus.sepDeg.toFixed(2)}° / local ${nodes.eclipseStatus.topoSepDeg.toFixed(2)}°)`;
     localEc.classList.remove('hidden');
-    localEc.textContent = `📍 Local Eclipse Visibility — ${nodes.eclipseStatus.localNote}`;
+
+    const det = nodes.eclipseStatus.details;
+    if (det) {
+      const titleBase = det.type === 'solar'
+        ? (isDeva ? 'सूर्यग्रहणम्' : 'sūryagrahaṇam')
+        : (isDeva ? 'चन्द्रग्रहणम्' : 'candragrahaṇam');
+      const kindInfo = (det.visibleHere && det.localKindInfo) ? det.localKindInfo : det.globalKindInfo;
+      const kindLabel = `${kindInfo.en} (${isDeva ? kindInfo.deva : kindInfo.iast})`;
+      const visClass = det.visibleHere ? 'visible' : 'hidden-loc';
+      const visTxt = det.visibleHere
+        ? (det.fullVisible ? `Visible in ${shortName} ✓` : `Partial Horizon (${shortName})`)
+        : `Not Visible in ${shortName}`;
+
+      const rows = [];
+      const pushContact = (c, labelIast, labelDeva, code, isMax = false) => {
+        if (!c || !c.date) return;
+        const lbl = isDeva ? labelDeva : labelIast;
+        const altStr = Number.isFinite(c.altDeg)
+          ? `${c.altDeg >= 0 ? '+' : '−'}${Math.abs(c.altDeg).toFixed(0)}°${c.aboveHorizon ? '' : ' below'}`
+          : '';
+        rows.push(
+          `<button type="button" class="eclipse-contact-row${isMax ? ' is-max' : ''}${c.aboveHorizon ? '' : ' below-horizon'}" data-jump-et="${c.et.toFixed(3)}" title="Jump 3D view to this contact instant">` +
+          `<span class="eclipse-contact-name">${lbl} <span class="muted-small">(${code})</span></span>` +
+          `<span><span class="eclipse-contact-time">${escapeHtml(formatTimeSecForObserver(c.date, obs))}</span>` +
+          (altStr ? `<span class="eclipse-contact-alt">${altStr}</span>` : '') +
+          `</span></button>`
+        );
+      };
+
+      if (det.type === 'solar' && det.contacts) {
+        pushContact(det.contacts.c1, 'sparśaḥ', 'स्पर्शः', 'C1');
+        pushContact(det.contacts.c2, 'sammīlanam', 'सम्मीलनम्', 'C2');
+        pushContact(det.contacts.max, 'madhyam', 'मध्यम्', 'Max', true);
+        pushContact(det.contacts.c3, 'unmīlanam', 'उन्मीलनम्', 'C3');
+        pushContact(det.contacts.c4, 'mokṣaḥ', 'मोक्षः', 'C4');
+      } else if (det.type === 'lunar' && det.contacts) {
+        pushContact(det.contacts.p1, 'upacchāyā-sparśaḥ', 'उपच्छायास्पर्शः', 'P1');
+        pushContact(det.contacts.u1, 'sparśaḥ', 'स्पर्शः', 'U1');
+        pushContact(det.contacts.u2, 'sammīlanam', 'सम्मीलनम्', 'U2');
+        pushContact(det.contacts.max, 'madhyam', 'मध्यम्', 'Max', true);
+        pushContact(det.contacts.u3, 'unmīlanam', 'उन्मीलनम्', 'U3');
+        pushContact(det.contacts.u4, 'mokṣaḥ', 'मोक्षः', 'U4');
+        pushContact(det.contacts.p4, 'upacchāyā-mokṣaḥ', 'उपच्छायामोक्षः', 'P4');
+      } else {
+        pushContact({ et: det.globalMaxEt, date: det.globalMaxDate, altDeg: det.altMaxDeg, aboveHorizon: false }, 'global madhyam', 'वैश्विकमध्यम्', 'Max', true);
+      }
+
+      const metricLine = det.type === 'solar' && det.visibleHere
+        ? `Magnitude <strong>${det.magnitude.toFixed(3)}</strong> • Obscuration <strong>${(det.obscuration * 100).toFixed(1)}%</strong>`
+        : (det.type === 'lunar'
+          ? `Umbral mag <strong>${Math.max(0, det.umbralMag).toFixed(3)}</strong> • Penumbral <strong>${det.penumbralMag.toFixed(3)}</strong>`
+          : escapeHtml(det.localSummary));
+
+      localEc.innerHTML =
+        `<div class="eclipse-detail-head">` +
+        `<span class="eclipse-detail-title">${titleBase} — ${kindLabel}</span>` +
+        `<span class="eclipse-vis-pill ${visClass}">${escapeHtml(visTxt)}</span>` +
+        `</div>` +
+        `<div class="eclipse-detail-summary">${metricLine}` +
+        (det.visibleHere ? '' : `<br/><span class="muted-small">${escapeHtml(det.localSummary)}</span>`) +
+        `</div>` +
+        (rows.length ? `<div class="eclipse-contacts-list">${rows.join('')}</div>` : '');
+    } else {
+      localEc.innerHTML = `<div class="eclipse-detail-summary">📍 ${escapeHtml(nodes.eclipseStatus.localNote)}</div>`;
+    }
   } else {
     eb.classList.add('hidden');
     localEc.classList.add('hidden');
@@ -885,7 +957,7 @@ function restoreLocationPreferences() {
               short: qName.slice(0, 14),
               lat,
               lon,
-              tz: qTz,
+              timeZone: qTz,
               tzOffsetMin: approxTzMin,
               tzLabel: `UTC${sign}${Math.abs(approxTzMin / 60)}`,
             };
@@ -950,7 +1022,7 @@ function buildPermalinkUrl() {
     p.set('loc', matchedPreset.id);
   } else {
     p.set('loc', `${obs.lat.toFixed(4)},${obs.lon.toFixed(4)}`);
-    if (obs.tz) p.set('tz', obs.tz);
+    if (obs.timeZone) p.set('tz', obs.timeZone);
   }
   p.set('mode', state.focusMode);
   const defaultTabForMode = (state.frameMode === 'heliocentric' || state.focusMode === 'nodes') ? 'navagrahas' : 'panchanga';
@@ -2041,11 +2113,69 @@ function bindEvents() {
   });
 
   $('btn-demo-regression').addEventListener('click', () => {
-    setFocusMode('nodes', true);
-    onSpeedChange(31557600); // 1 year/sec
+    if (state.frameMode !== 'geocentric') {
+      setFrameModeUI('geocentric', true, 'nodes');
+    } else {
+      setFocusMode('nodes', true);
+    }
+    setSpeedUI(31557600, true); // 1 year/sec
     state.direction = 1;
     $('btn-reverse').textContent = 'Fwd';
     setPlaying(true);
+  });
+
+  // Eclipse Finder (grahaṇam) — Next / Prev Solar & Lunar Eclipse + Clickable Local Contacts
+  $('local-eclipse-card')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-jump-et]');
+    if (!btn) return;
+    const targetEt = Number(btn.dataset.jumpEt);
+    if (Number.isFinite(targetEt)) {
+      setPlaying(false);
+      jumpToEt(targetEt);
+    }
+  });
+
+  document.querySelectorAll('[data-find-eclipse]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!state.engine) return;
+      const type = btn.dataset.findEclipse;
+      const dir = Number(btn.dataset.eclipseDir) || 1;
+      const visibleOnly = Boolean($('chk-eclipse-local-only')?.checked);
+      const statusEl = $('eclipse-finder-status');
+      const allBtns = document.querySelectorAll('[data-find-eclipse]');
+      allBtns.forEach((b) => { b.disabled = true; });
+      if (statusEl) {
+        const typeLbl = type === 'solar' ? 'solar eclipse (sūryagrahaṇam)' : 'lunar eclipse (candragrahaṇam)';
+        statusEl.textContent = `Scanning SPICE for ${dir > 0 ? 'next' : 'previous'} ${visibleOnly ? 'locally visible ' : ''}${typeLbl}…`;
+      }
+      setPlaying(false);
+      try {
+        const found = await state.engine.findNextEclipse(state.et, type, dir, {
+          observer: state.observer,
+          visibleOnly,
+          maxYears: visibleOnly ? 18 : 4,
+        });
+        updateSpiceBadge();
+        if (found) {
+          await jumpToEt(found.maxEt);
+          if (state.frameMode === 'geocentric') {
+            setFocusMode('nodes', true);
+          }
+          if (statusEl) {
+            const dtStr = formatDateTimeForObserver(found.localMaxDate, state.observer);
+            statusEl.textContent = `Found ${found.globalKindInfo.en} ${type} eclipse — ${dtStr}. ${found.visibleHere ? 'Click any contact time above to jump!' : 'Tick "Visible in …" to scan for locally visible eclipses.'}`;
+          }
+          $('local-eclipse-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (statusEl) {
+          statusEl.textContent = `No matching ${visibleOnly ? 'locally visible ' : ''}${type} eclipse found within the search window (1950–2050).`;
+        }
+      } catch (err) {
+        console.error('[Eclipse Finder Error]', err);
+        if (statusEl) statusEl.textContent = `Eclipse search failed — ${err.message}`;
+      } finally {
+        allBtns.forEach((b) => { b.disabled = false; });
+      }
+    });
   });
 
   // Ayanamsa selector (synced between Almanac card & Time/Location panel)

@@ -23,6 +23,11 @@ export { getEarthOrientationParams, j2000ToFrames, pxform };
 
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
+const R_SUN_KM = 696000.0;
+const R_EARTH_KM = 6378.137;
+const R_MOON_KM = 1737.4;
+const R_MOON_SOLAR_KM = 1738.09; // NASA/Espenak solar eclipse limb radius (k = 0.2725076 * R_EARTH)
+const SYNODIC_MONTH_SEC = 29.530588853 * SEC_PER_DAY;
 export const ARCSEC2RAD = Math.PI / (180 * 3600);
 export const AU_KM = 149597870.7;
 
@@ -565,6 +570,7 @@ export class JyotishaEngine {
     this.spk = spk;
     this.lsk = lsk;
     this.pck = pck;
+    this._eclipseDetailCache = new Map();
   }
 
   /**
@@ -736,12 +742,15 @@ export class JyotishaEngine {
     const nearFull = Math.abs(shortestAngleDeg(geoElong, 180)) < 2.2;
     if (nearNew && sunDistToNode < 18.5) {
       const central = sep3dDeg < 0.75 || topoSep3dDeg < 0.55;
-      const visibleHere = solarDay.isDaytime && topoSep3dDeg < 0.62;
-      const localNote = !solarDay.isDaytime
-        ? `Not visible from ${observer.short || observer.name} (Sun below horizon: ${solarDay.solarAltitudeDeg.toFixed(1)}°)`
-        : visibleHere
-          ? `Visible from ${observer.short || observer.name}! Topocentric sep ${topoSep3dDeg.toFixed(2)}° (Sun alt +${solarDay.solarAltitudeDeg.toFixed(1)}°)`
-          : `Sun up in ${observer.short || observer.name} (+${solarDay.solarAltitudeDeg.toFixed(1)}°), topocentric sep ${topoSep3dDeg.toFixed(2)}°`;
+      const details = includeBoundaries ? this._getCachedEclipseDetails('solar', et, observer) : null;
+      const visibleHere = details ? details.visibleHere : (solarDay.isDaytime && topoSep3dDeg < 0.62);
+      const localNote = details
+        ? details.localSummary
+        : (!solarDay.isDaytime
+          ? `Not visible from ${observer.short || observer.name} (Sun below horizon — ${solarDay.solarAltitudeDeg.toFixed(1)}°)`
+          : visibleHere
+            ? `Visible from ${observer.short || observer.name}! Topocentric sep ${topoSep3dDeg.toFixed(2)}° (Sun alt +${solarDay.solarAltitudeDeg.toFixed(1)}°)`
+            : `Sun up in ${observer.short || observer.name} (+${solarDay.solarAltitudeDeg.toFixed(1)}°), topocentric sep ${topoSep3dDeg.toFixed(2)}°`);
       eclipseStatus = {
         type: 'solar',
         label: central ? 'sūryagrahaṇam (Solar Eclipse Alignment!)' : 'Near Solar Eclipse Window',
@@ -753,13 +762,17 @@ export class JyotishaEngine {
         visibleHere,
         localNote,
         central,
+        details,
       };
     } else if (nearFull && moonDistToNode < 12.2) {
       const central = Math.abs(180 - sep3dDeg) < 1.1;
-      const visibleHere = moonAltDeg > -0.5;
-      const localNote = visibleHere
-        ? `Visible from ${observer.short || observer.name}! Moon altitude +${moonAltDeg.toFixed(1)}°`
-        : `Not visible from ${observer.short || observer.name} (Moon below horizon: ${moonAltDeg.toFixed(1)}°)`;
+      const details = includeBoundaries ? this._getCachedEclipseDetails('lunar', et, observer) : null;
+      const visibleHere = details ? details.visibleHere : (moonAltDeg > -0.5);
+      const localNote = details
+        ? details.localSummary
+        : (visibleHere
+          ? `Visible from ${observer.short || observer.name}! Moon altitude +${moonAltDeg.toFixed(1)}°`
+          : `Not visible from ${observer.short || observer.name} (Moon below horizon — ${moonAltDeg.toFixed(1)}°)`);
       eclipseStatus = {
         type: 'lunar',
         label: central ? 'candragrahaṇam (Lunar Eclipse Alignment!)' : 'Near Lunar Eclipse Window',
@@ -771,6 +784,7 @@ export class JyotishaEngine {
         visibleHere,
         localNote,
         central,
+        details,
       };
     }
 
@@ -1619,6 +1633,483 @@ export class JyotishaEngine {
       }
       tPrev = tCur;
       dPrev = dCur;
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Eclipse Finder (grahaṇam) & Exact Observer-Local Contact Times (SPICE)
+  // -------------------------------------------------------------------------
+
+  _circleOverlapFraction(d, rSun, rMoon) {
+    if (d >= rSun + rMoon) return 0;
+    if (d <= rMoon - rSun) return 1.0;
+    if (d <= rSun - rMoon) return (rMoon * rMoon) / (rSun * rSun);
+    const a1 = Math.acos(Math.max(-1, Math.min(1, (d * d + rSun * rSun - rMoon * rMoon) / (2 * d * rSun))));
+    const a2 = Math.acos(Math.max(-1, Math.min(1, (d * d + rMoon * rMoon - rSun * rSun) / (2 * d * rMoon))));
+    const term = Math.max(0, (-d + rSun + rMoon) * (d + rSun - rMoon) * (d - rSun + rMoon) * (d + rSun + rMoon));
+    const area = rSun * rSun * a1 + rMoon * rMoon * a2 - 0.5 * Math.sqrt(term);
+    return Math.max(0, Math.min(1, area / (Math.PI * rSun * rSun)));
+  }
+
+  _goldenMin(fn, a, b, iters = 18) {
+    const phi = 0.6180339887498949;
+    let x1 = b - phi * (b - a);
+    let x2 = a + phi * (b - a);
+    let f1 = fn(x1);
+    let f2 = fn(x2);
+    for (let i = 0; i < iters; i++) {
+      if (f1 < f2) {
+        b = x2; x2 = x1; f2 = f1;
+        x1 = b - phi * (b - a);
+        f1 = fn(x1);
+      } else {
+        a = x1; x1 = x2; f1 = f2;
+        x2 = a + phi * (b - a);
+        f2 = fn(x2);
+      }
+    }
+    const t = 0.5 * (a + b);
+    return { t, val: fn(t) };
+  }
+
+  _bisectZero(fn, lo, hi, iters = 16) {
+    let fLo = fn(lo);
+    for (let i = 0; i < iters; i++) {
+      const mid = 0.5 * (lo + hi);
+      const fMid = fn(mid);
+      if ((fLo <= 0 && fMid <= 0) || (fLo >= 0 && fMid >= 0)) {
+        lo = mid;
+        fLo = fMid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  _evalSolarGeom(et, observer = null) {
+    const eop = getEarthOrientationParams(et);
+    const sunJ2000 = this.spk.spkezr('SUN', et, 'LT+S', 'EARTH').state.slice(0, 3);
+    const moonJ2000 = this.spk.spkezr('MOON', et, 'LT+S', 'EARTH').state.slice(0, 3);
+    const sunF = j2000ToFrames(sunJ2000, eop);
+    const moonF = j2000ToFrames(moonJ2000, eop);
+
+    let sx = sunF.ecl[0], sy = sunF.ecl[1], sz = sunF.ecl[2];
+    let mx = moonF.ecl[0], my = moonF.ecl[1], mz = moonF.ecl[2];
+    let sunAltDeg = null;
+    if (observer) {
+      const dateUtc = this.lsk.etToDate(et);
+      const obs = getObserverEclipticKm(dateUtc, et, observer, eop, this.pck);
+      sx -= obs[0]; sy -= obs[1]; sz -= obs[2];
+      mx -= obs[0]; my -= obs[1]; mz -= obs[2];
+      sunAltDeg = this._altFromBody(dateUtc, et, eop, sunF, observer.lat, observer.lon, sunJ2000);
+    }
+    const rSun = Math.hypot(sx, sy, sz);
+    const rMoon = Math.hypot(mx, my, mz);
+    const dot = Math.max(-1, Math.min(1, (sx * mx + sy * my + sz * mz) / (rSun * rMoon)));
+    const sepRad = Math.acos(dot);
+    const sSun = Math.asin(Math.min(1, R_SUN_KM / rSun));
+    const sMoon = Math.asin(Math.min(1, R_MOON_SOLAR_KM / rMoon));
+    const piMoon = Math.asin(Math.min(1, R_EARTH_KM / rMoon));
+    const piSun = Math.asin(Math.min(1, R_EARTH_KM / rSun));
+    return { sepRad, sSun, sMoon, piMoon, piSun, sunAltDeg, sunF, moonF };
+  }
+
+  _evalLunarGeom(et, observer = null) {
+    const eop = getEarthOrientationParams(et);
+    const sunJ2000 = this.spk.spkezr('SUN', et, 'LT+S', 'EARTH').state.slice(0, 3);
+    const moonJ2000 = this.spk.spkezr('MOON', et, 'LT+S', 'EARTH').state.slice(0, 3);
+    const sunF = j2000ToFrames(sunJ2000, eop);
+    const moonF = j2000ToFrames(moonJ2000, eop);
+    const rSun = sunF.distKm;
+    const rMoon = moonF.distKm;
+    // Anti-solar axis = -r_sun
+    const dotAnti = Math.max(-1, Math.min(1,
+      -(sunF.ecl[0] * moonF.ecl[0] + sunF.ecl[1] * moonF.ecl[1] + sunF.ecl[2] * moonF.ecl[2]) / (rSun * rMoon)
+    ));
+    const sepRad = Math.acos(dotAnti);
+    const sSun = Math.asin(Math.min(1, R_SUN_KM / rSun));
+    const sMoon = Math.asin(Math.min(1, R_MOON_KM / rMoon));
+    const piMoon = Math.asin(Math.min(1, R_EARTH_KM / rMoon));
+    const piSun = Math.asin(Math.min(1, R_EARTH_KM / rSun));
+    // Standard Danjon 1.02x atmospheric shadow cone enlargement
+    const rUmbra = 1.02 * (piMoon + piSun - sSun);
+    const rPenumbra = 1.02 * (piMoon + piSun + sSun);
+    let moonAltDeg = null;
+    if (observer) {
+      const dateUtc = this.lsk.etToDate(et);
+      moonAltDeg = this._altFromBody(dateUtc, et, eop, moonF, observer.lat, observer.lon, moonJ2000);
+    }
+    return { sepRad, sMoon, rUmbra, rPenumbra, moonAltDeg };
+  }
+
+  _refineSyzygyNear(approxEt, targetDeg) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const evalDiff = (t) => shortestAngleDeg(this.evalElongation(t), targetDeg);
+    const d0 = evalDiff(approxEt);
+    const estShift = -(d0 / 12.19075) * SEC_PER_DAY;
+    const center = Math.max(minEt + 7200, Math.min(maxEt - 7200, approxEt + estShift));
+    let lo = center - 6 * 3600;
+    let hi = center + 6 * 3600;
+    if (!this.spk.isCached(lo) || !this.spk.isCached(hi)) return center;
+    let fLo = evalDiff(lo);
+    let fHi = evalDiff(hi);
+    if (fLo > 0 && fHi > 0) { lo -= 12 * 3600; fLo = evalDiff(lo); }
+    else if (fLo < 0 && fHi < 0) { hi += 12 * 3600; fHi = evalDiff(hi); }
+    if ((fLo <= 0 && fHi >= 0) || (fLo >= 0 && fHi <= 0)) {
+      return this._bisectZero(evalDiff, lo, hi, 20);
+    }
+    return center;
+  }
+
+  /**
+   * Compute full global & observer-local Solar Eclipse (sūryagrahaṇam) details & contact times
+   * around a geocentric New Moon (amāvāsyā) epoch `conjEt`.
+   */
+  computeSolarEclipseDetails(conjEt, observer) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    if (conjEt <= minEt + 20000 || conjEt >= maxEt - 20000 || !this.spk.isCached(conjEt - 18000) || !this.spk.isCached(conjEt + 18000)) {
+      return null;
+    }
+
+    // 1. Global geocentric closest approach (determines whether any solar eclipse occurs on Earth)
+    const geoMin = this._goldenMin((t) => this._evalSolarGeom(t, null).sepRad, conjEt - 2.5 * 3600, conjEt + 2.5 * 3600, 16);
+    const geoAtMax = this._evalSolarGeom(geoMin.t, null);
+    const globalLimit = geoAtMax.piMoon - geoAtMax.piSun + geoAtMax.sSun + geoAtMax.sMoon;
+    if (geoAtMax.sepRad >= globalLimit) {
+      return null;
+    }
+    const isGlobalCentral = geoAtMax.sepRad < (geoAtMax.piMoon - geoAtMax.piSun);
+    const globalKind = !isGlobalCentral
+      ? 'partial'
+      : (geoAtMax.sMoon >= geoAtMax.sSun ? 'total' : 'annular');
+
+    // 2. Observer-local topocentric closest approach (scan ±4.5 hr in 6-min steps, then golden-section refine)
+    let bestT = geoMin.t;
+    let bestSep = Infinity;
+    for (let dt = -4.5 * 3600; dt <= 4.5 * 3600; dt += 360) {
+      const t = conjEt + dt;
+      const g = this._evalSolarGeom(t, observer);
+      if (g.sepRad < bestSep) {
+        bestSep = g.sepRad;
+        bestT = t;
+      }
+    }
+    const localMin = this._goldenMin((t) => this._evalSolarGeom(t, observer).sepRad, bestT - 720, bestT + 720, 18);
+    const locMax = this._evalSolarGeom(localMin.t, observer);
+    const localOverlap = locMax.sepRad < (locMax.sSun + locMax.sMoon);
+
+    const HORIZON = -0.8333;
+    let localKind = 'none';
+    let magnitude = 0;
+    let obscuration = 0;
+    let c1Et = null, c2Et = null, c3Et = null, c4Et = null;
+    let altC1 = null, altMax = locMax.sunAltDeg, altC4 = null;
+
+    if (localOverlap) {
+      magnitude = (locMax.sSun + locMax.sMoon - locMax.sepRad) / (2 * locMax.sSun);
+      obscuration = this._circleOverlapFraction(locMax.sepRad, locMax.sSun, locMax.sMoon);
+      if (locMax.sepRad <= locMax.sMoon - locMax.sSun) localKind = 'total';
+      else if (locMax.sepRad <= locMax.sSun - locMax.sMoon) localKind = 'annular';
+      else localKind = 'partial';
+
+      const extFn = (t) => {
+        const g = this._evalSolarGeom(t, observer);
+        return g.sepRad - (g.sSun + g.sMoon);
+      };
+      for (let step = 600; step <= 3.5 * 3600; step += 600) {
+        const tBefore = localMin.t - step;
+        if (extFn(tBefore) >= 0) {
+          c1Et = this._bisectZero(extFn, tBefore, tBefore + 600, 16);
+          break;
+        }
+      }
+      for (let step = 600; step <= 3.5 * 3600; step += 600) {
+        const tAfter = localMin.t + step;
+        if (extFn(tAfter) >= 0) {
+          c4Et = this._bisectZero(extFn, tAfter - 600, tAfter, 16);
+          break;
+        }
+      }
+
+      if (localKind === 'total' || localKind === 'annular') {
+        const intFn = (t) => {
+          const g = this._evalSolarGeom(t, observer);
+          return g.sepRad - Math.abs(g.sMoon - g.sSun);
+        };
+        if (c1Et !== null && intFn(c1Et) > 0 && intFn(localMin.t) <= 0) {
+          c2Et = this._bisectZero(intFn, c1Et, localMin.t, 16);
+        }
+        if (c4Et !== null && intFn(c4Et) > 0 && intFn(localMin.t) <= 0) {
+          c3Et = this._bisectZero(intFn, localMin.t, c4Et, 16);
+        }
+      }
+
+      if (c1Et !== null) altC1 = this._evalSolarGeom(c1Et, observer).sunAltDeg;
+      if (c4Et !== null) altC4 = this._evalSolarGeom(c4Et, observer).sunAltDeg;
+    }
+
+    const visibleHere = localOverlap && (
+      (altMax !== null && altMax > HORIZON) ||
+      (altC1 !== null && altC1 > HORIZON) ||
+      (altC4 !== null && altC4 > HORIZON)
+    );
+    const fullVisible = visibleHere && (altC1 === null || altC1 > HORIZON) && (altC4 === null || altC4 > HORIZON);
+    const obsLabel = observer.short || observer.name;
+
+    const kindMap = {
+      total:   { en: 'Total',   iast: 'khagrāsaḥ',    deva: 'खग्रासः' },
+      annular: { en: 'Annular', iast: 'kaṅkaṇākṛtiḥ', deva: 'कङ्कणाकृतिः' },
+      partial: { en: 'Partial', iast: 'khaṇḍagrāsaḥ', deva: 'खण्डग्रासः' },
+    };
+    const gInfo = kindMap[globalKind] || kindMap.partial;
+    const lInfo = kindMap[localKind] || null;
+
+    let localSummary;
+    if (visibleHere && lInfo) {
+      const pct = (obscuration * 100).toFixed(1);
+      localSummary = `${lInfo.en} (${lInfo.iast}) visible from ${obsLabel} — mag ${magnitude.toFixed(3)}, ${pct}% obscured${fullVisible ? '' : ' (partial horizon visibility)'}`;
+    } else if (!localOverlap) {
+      localSummary = `Global ${gInfo.en} sūryagrahaṇam — shadow misses ${obsLabel} (min sep ${(locMax.sepRad * RAD2DEG).toFixed(2)}°)`;
+    } else {
+      localSummary = `Global ${gInfo.en} sūryagrahaṇam — Sun below horizon at ${obsLabel} (${altMax.toFixed(1)}°)`;
+    }
+
+    const mkSolContact = (t, altOverride = null) => {
+      if (t === null) return null;
+      const alt = altOverride !== null ? altOverride : this._evalSolarGeom(t, observer).sunAltDeg;
+      return { et: t, date: this.lsk.etToDate(t), altDeg: alt, aboveHorizon: alt > HORIZON };
+    };
+    return {
+      type: 'solar',
+      globalKind,
+      globalKindInfo: gInfo,
+      localKind,
+      localKindInfo: lInfo,
+      globalMaxEt: geoMin.t,
+      globalMaxDate: this.lsk.etToDate(geoMin.t),
+      maxEt: visibleHere ? localMin.t : geoMin.t,
+      localMaxEt: localMin.t,
+      localMaxDate: this.lsk.etToDate(localMin.t),
+      magnitude,
+      obscuration,
+      visibleHere,
+      fullVisible,
+      localSummary,
+      altMaxDeg: altMax,
+      contacts: visibleHere ? {
+        c1: mkSolContact(c1Et, altC1),
+        c2: mkSolContact(c2Et),
+        max: mkSolContact(localMin.t, altMax),
+        c3: mkSolContact(c3Et),
+        c4: mkSolContact(c4Et, altC4),
+      } : null,
+    };
+  }
+
+  /**
+   * Compute full global & observer-local Lunar Eclipse (candragrahaṇam) details & contact times
+   * around a geocentric Full Moon (pūrṇimā) epoch `oppEt`.
+   */
+  computeLunarEclipseDetails(oppEt, observer) {
+    const [minEt, maxEt] = this.spk.getCoverage();
+    if (oppEt <= minEt + 20000 || oppEt >= maxEt - 20000 || !this.spk.isCached(oppEt - 18000) || !this.spk.isCached(oppEt + 18000)) {
+      return null;
+    }
+
+    const gMin = this._goldenMin((t) => this._evalLunarGeom(t, null).sepRad, oppEt - 2.5 * 3600, oppEt + 2.5 * 3600, 18);
+    const atMax = this._evalLunarGeom(gMin.t, observer);
+    const penLimit = atMax.rPenumbra + atMax.sMoon;
+    if (atMax.sepRad >= penLimit) {
+      return null;
+    }
+
+    const umbralMag = (atMax.rUmbra + atMax.sMoon - atMax.sepRad) / (2 * atMax.sMoon);
+    const penumbralMag = (atMax.rPenumbra + atMax.sMoon - atMax.sepRad) / (2 * atMax.sMoon);
+    let globalKind = 'penumbral';
+    if (atMax.sepRad <= atMax.rUmbra - atMax.sMoon) globalKind = 'total';
+    else if (atMax.sepRad < atMax.rUmbra + atMax.sMoon) globalKind = 'partial';
+
+    const findContactPair = (fn) => {
+      let tStart = null, tEnd = null;
+      for (let step = 600; step <= 4.5 * 3600; step += 600) {
+        const t = gMin.t - step;
+        if (fn(t) >= 0) {
+          tStart = this._bisectZero(fn, t, t + 600, 16);
+          break;
+        }
+      }
+      for (let step = 600; step <= 4.5 * 3600; step += 600) {
+        const t = gMin.t + step;
+        if (fn(t) >= 0) {
+          tEnd = this._bisectZero(fn, t - 600, t, 16);
+          break;
+        }
+      }
+      return [tStart, tEnd];
+    };
+
+    const [p1Et, p4Et] = findContactPair((t) => {
+      const g = this._evalLunarGeom(t, null);
+      return g.sepRad - (g.rPenumbra + g.sMoon);
+    });
+    let u1Et = null, u2Et = null, u3Et = null, u4Et = null;
+    if (globalKind === 'partial' || globalKind === 'total') {
+      [u1Et, u4Et] = findContactPair((t) => {
+        const g = this._evalLunarGeom(t, null);
+        return g.sepRad - (g.rUmbra + g.sMoon);
+      });
+    }
+    if (globalKind === 'total') {
+      [u2Et, u3Et] = findContactPair((t) => {
+        const g = this._evalLunarGeom(t, null);
+        return g.sepRad - (g.rUmbra - g.sMoon);
+      });
+    }
+
+    const HORIZON = -0.5;
+    const mkContact = (t) => {
+      if (t === null) return null;
+      const alt = this._evalLunarGeom(t, observer).moonAltDeg;
+      return { et: t, date: this.lsk.etToDate(t), altDeg: alt, aboveHorizon: alt > HORIZON };
+    };
+    const cP1 = mkContact(p1Et);
+    const cU1 = mkContact(u1Et);
+    const cU2 = mkContact(u2Et);
+    const cMax = mkContact(gMin.t);
+    const cU3 = mkContact(u3Et);
+    const cU4 = mkContact(u4Et);
+    const cP4 = mkContact(p4Et);
+
+    const keyStart = cU1 || cP1;
+    const keyEnd = cU4 || cP4;
+    const visibleHere = Boolean(
+      (cMax && cMax.aboveHorizon) ||
+      (keyStart && keyStart.aboveHorizon) ||
+      (keyEnd && keyEnd.aboveHorizon)
+    );
+    const fullVisible = Boolean(
+      visibleHere &&
+      (!keyStart || keyStart.aboveHorizon) &&
+      (!keyEnd || keyEnd.aboveHorizon)
+    );
+
+    const kindMap = {
+      total:     { en: 'Total',     iast: 'khagrāsaḥ',         deva: 'खग्रासः' },
+      partial:   { en: 'Partial',   iast: 'khaṇḍagrāsaḥ',      deva: 'खण्डग्रासः' },
+      penumbral: { en: 'Penumbral', iast: 'upacchāyāgrahaṇam', deva: 'उपच्छायाग्रहणम्' },
+    };
+    const gInfo = kindMap[globalKind];
+    const obsLabel = observer.short || observer.name;
+    const magStr = globalKind === 'penumbral'
+      ? `penumbral mag ${penumbralMag.toFixed(3)}`
+      : `umbral mag ${umbralMag.toFixed(3)}`;
+    const localSummary = visibleHere
+      ? `${gInfo.en} (${gInfo.iast}) visible from ${obsLabel} — ${magStr}${fullVisible ? '' : ' (moonrise/moonset during eclipse)'}`
+      : `${gInfo.en} (${gInfo.iast}) candragrahaṇam — Moon below horizon at ${obsLabel} (${cMax.altDeg.toFixed(1)}°)`;
+
+    return {
+      type: 'lunar',
+      globalKind,
+      globalKindInfo: gInfo,
+      localKind: visibleHere ? globalKind : 'none',
+      localKindInfo: visibleHere ? gInfo : null,
+      globalMaxEt: gMin.t,
+      globalMaxDate: this.lsk.etToDate(gMin.t),
+      maxEt: gMin.t,
+      localMaxEt: gMin.t,
+      localMaxDate: this.lsk.etToDate(gMin.t),
+      magnitude: globalKind === 'penumbral' ? penumbralMag : umbralMag,
+      umbralMag,
+      penumbralMag,
+      obscuration: null,
+      visibleHere,
+      fullVisible,
+      localSummary,
+      altMaxDeg: cMax.altDeg,
+      contacts: {
+        p1: cP1,
+        u1: cU1,
+        u2: cU2,
+        max: cMax,
+        u3: cU3,
+        u4: cU4,
+        p4: cP4,
+      },
+    };
+  }
+
+  _getCachedEclipseDetails(type, et, observer) {
+    const dayBucket = Math.round(et / (3 * SEC_PER_DAY));
+    const key = `${type}:${dayBucket}:${observer.lat.toFixed(3)}:${observer.lon.toFixed(3)}`;
+    if (this._eclipseDetailCache.has(key)) {
+      return this._eclipseDetailCache.get(key);
+    }
+    const targetDeg = type === 'solar' ? 0 : 180;
+    const syzEt = this._refineSyzygyNear(et, targetDeg);
+    const details = type === 'solar'
+      ? this.computeSolarEclipseDetails(syzEt, observer)
+      : this.computeLunarEclipseDetails(syzEt, observer);
+    if (this._eclipseDetailCache.size > 32) this._eclipseDetailCache.clear();
+    this._eclipseDetailCache.set(key, details);
+    return details;
+  }
+
+  /**
+   * Scan SPICE synodic months forward (+1) or backward (-1) from `startEt` to find the next
+   * Solar ('solar') or Lunar ('lunar') eclipse, optionally filtered to eclipses visible from `observer`.
+   */
+  async findNextEclipse(startEt, type = 'solar', dir = +1, options = {}) {
+    const observer = options.observer || OBSERVER_PRESETS[0];
+    const visibleOnly = Boolean(options.visibleOnly);
+    const includePenumbral = Boolean(options.includePenumbral);
+    const maxMonths = Math.min(240, Math.round((options.maxYears || (visibleOnly ? 12 : 3)) * 12.37));
+    const [minEt, maxEt] = this.spk.getCoverage();
+    const targetDeg = type === 'lunar' ? 180 : 0;
+
+    // Nudge 2 days away from startEt so clicking Next while sitting on an eclipse finds the NEXT one
+    let probeEt = startEt + dir * 2.0 * SEC_PER_DAY;
+    if (probeEt <= minEt + 10 * SEC_PER_DAY || probeEt >= maxEt - 10 * SEC_PER_DAY) return null;
+
+    await this.spk.ensureWindow(Math.max(minEt, probeEt - 35 * SEC_PER_DAY), Math.min(maxEt, probeEt + 35 * SEC_PER_DAY), [3, 10, 301, 399]);
+    let syzEt = this.findNextElongation(probeEt, targetDeg, dir);
+    if (syzEt === null) return null;
+
+    const chunkSec = 1.5 * 365.25 * SEC_PER_DAY;
+    for (let m = 0; m < maxMonths; m++) {
+      if (syzEt <= minEt + 3 * SEC_PER_DAY || syzEt >= maxEt - 3 * SEC_PER_DAY) return null;
+
+      if (!this.spk.isCached(syzEt - 2 * SEC_PER_DAY) || !this.spk.isCached(syzEt + 2 * SEC_PER_DAY)) {
+        const w0 = Math.max(minEt, dir > 0 ? syzEt - 10 * SEC_PER_DAY : syzEt - chunkSec);
+        const w1 = Math.min(maxEt, dir > 0 ? syzEt + chunkSec : syzEt + 10 * SEC_PER_DAY);
+        await this.spk.ensureWindow(w0, w1, [3, 10, 301, 399]);
+      }
+
+      syzEt = this._refineSyzygyNear(syzEt, targetDeg);
+
+      const eop = getEarthOrientationParams(syzEt);
+      const moonGeo = j2000ToFrames(this.spk.spkezr('MOON', syzEt, 'LT+S', 'EARTH').state.slice(0, 3), eop);
+      const absLat = Math.abs(moonGeo.latDeg);
+
+      if (absLat < (type === 'solar' ? 1.70 : 1.75)) {
+        if (this.pck && this.pck.covers(syzEt) && !this.pck.isCached(syzEt)) {
+          await this.pck.ensureWindow(Math.max(minEt, syzEt - 5 * SEC_PER_DAY), Math.min(maxEt, syzEt + 5 * SEC_PER_DAY));
+        }
+        const details = type === 'solar'
+          ? this.computeSolarEclipseDetails(syzEt, observer)
+          : this.computeLunarEclipseDetails(syzEt, observer);
+
+        if (details) {
+          const passesType = type === 'solar' || includePenumbral || details.globalKind !== 'penumbral';
+          const passesVis = !visibleOnly || details.visibleHere;
+          if (passesType && passesVis) {
+            return details;
+          }
+        }
+      }
+
+      syzEt += dir * SYNODIC_MONTH_SEC;
     }
     return null;
   }
