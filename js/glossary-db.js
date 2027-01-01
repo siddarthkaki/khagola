@@ -399,12 +399,20 @@ export const GLOSSARY_TERMS = Object.freeze([
     def: 'The classical Indian prime meridian passing through Ujjain (avantī, 23.18°N, 75.79°E), used as the reference longitude in sūrya-siddhāntaḥ and classical Indian astronomy.',
   },
   {
+    term: 'khagoladarśanam',
+    deva: 'खगोलदर्शनम्',
+    cat: 'sky',
+    focus: 'sky-overview',
+    keywords: 'khagoladarshana sky dome local view observer horizon zenith khamadhya azimuth altitude enu',
+    def: 'Observer-centered view of the local sky sphere (khagolaḥ + darśanam) showing the overhead sky from your location — with N/E/S/W cardinals, horizon circle (kṣitijamaṇḍalam), local zenith (khamadhyam), Celestial Pole (dhruvaḥ), rising lagnam, and real-time Sun, Moon, planet, and star altitudes.',
+  },
+  {
     term: 'kṣitijamaṇḍalam',
     deva: 'क्षितिजमण्डलम्',
     cat: 'sky',
     focus: 'sky-overview',
-    keywords: 'kshitijamandala horizon local sky dome zenith khamadhya azimuth altitude enu',
-    def: 'The observer’s local horizon circle and overhead sky dome (with cardinal points N/E/S/W and local zenith, khamadhyam). Computed from SPICE J2000 → ITRF93 Earth orientation transformed to local East-North-Up coordinates.',
+    keywords: 'kshitijamandala kshitija horizon circle cardinal north east south west',
+    def: 'The observer’s local horizon circle (kṣitijam "born of Earth" + maṇḍalam "circle") separating the visible upper sky hemisphere from the unseen lower hemisphere, marked by the four cardinal directions (uttaraḥ, pūrvaḥ, dakṣiṇaḥ, and paścimaḥ) in khagoladarśanam.',
   },
   {
     term: 'lagnam',
@@ -425,12 +433,12 @@ export const GLOSSARY_TERMS = Object.freeze([
 
   // --- Bodies, siddhāntaḥ & SPICE ---
   {
-    term: 'khagolaḥ',
-    deva: 'खगोलः',
+    term: 'khagolaḥ & bhagolaḥ',
+    deva: 'खगोलः • भगोलः',
     cat: 'siddhanta',
-    focus: 'overview',
-    keywords: 'khagola celestial sphere sky dome planetarium astronomy goladhyaya',
-    def: 'Literally "sky-sphere" (kha + golaḥ) — the classical Sanskrit term for the celestial sphere and mathematical spherical astronomy (as in the golādhyāyaḥ of classical siddhāntaḥ treatises).',
+    focus: 'sky-overview',
+    keywords: 'khagola bhagola celestial sphere sky dome star sphere planetarium astronomy goladhyaya',
+    def: 'The classical armillary pair of spherical jyotiṣam (golādhyāyaḥ) — khagolaḥ ("sky-sphere", kha + golaḥ) is the observer-fixed local sphere carrying the horizon (kṣitijamaṇḍalam), zenith (khamadhyam), and meridian, whereas bhagolaḥ ("star-sphere", bha + golaḥ) is the rotating celestial sphere carrying the 27 nakṣatrāṇi, 12 rāśayaḥ, and krāntivṛttam. Where the rotating ecliptic of bhagolaḥ crosses the eastern horizon of khagolaḥ defines lagnam.',
   },
   {
     term: 'sūryaḥ, candraḥ, & bhūmiḥ',

@@ -217,7 +217,7 @@ $$
 
 - **Tropical vs. Sidereal *ayanam*:** *uttarāyaṇam* holds when $\lambda _ S \in [270^\circ, 360^\circ) \cup [0^\circ, 90^\circ)$ and *dakṣiṇāyanam* when $\lambda _ S \in [90^\circ, 270^\circ)$. Evaluating this predicate on both tropical $\lambda _ S^{\mathrm{say}}$ and sidereal $\lambda _ S^{\mathrm{nir}}$ directly exposes the $\sim 24.2^\circ$ *ayanāṁśaḥ* gap between the tropical solstices (Dec 21 / Jun 21) and sidereal *makarasaṅkrāntiḥ* / *karkaṭasaṅkrāntiḥ* (Jan 14 / Jul 16).
 
-### 4.8 Local Horizon (*kṣitijamaṇḍalam*) & Rising *lagnam*
+### 4.8 Local Sky Dome (*khagoladarśanam*) & Rising *lagnam*
 
 For observer geodetic latitude $\phi$ and east longitude $\lambda _ {\mathrm{obs}}$, the rotation from Earth-fixed `ITRF93` to local East–North–Up (`ENU`) is:
 

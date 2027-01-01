@@ -67,11 +67,11 @@ const CONCEPT_TIPS = {
     body: 'Over each year, Earth’s spin axis maintains a nearly constant ~23.44° tilt (changing gradually via precession, nutation, and long-term obliquity cycles) — leaning away from the Sun at December Solstice (start of tropical uttarāyaṇam) and toward the Sun at June Solstice (start of dakṣiṇāyanam).',
   },
   horizon: {
-    badge: 'kṣitijamaṇḍalam — Local Sky Dome',
+    badge: 'khagoladarśanam — Local Sky Dome',
     body: 'Observer-centered local sky dome showing the sky overhead from your location. The inner dome holds the navagrahāḥ; the outer dome holds the 12 rāśayaḥ, 27 yogatārāḥ, background stars, and rising lagnam.',
   },
   'sky-overview': {
-    badge: 'kṣitijamaṇḍalam — Local Sky Dome',
+    badge: 'khagoladarśanam — Local Sky Dome',
     body: 'Observer-centered local sky dome showing the sky overhead from your location. The inner dome holds the navagrahāḥ; the outer dome holds the 12 rāśayaḥ, 27 yogatārāḥ, background stars, and rising lagnam.',
   },
   'sky-lagnam': {
