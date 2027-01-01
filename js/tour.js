@@ -143,6 +143,7 @@ export class GuidedTour {
     this.active = false;
     this.index = 0;
     this.savedState = null;
+    this._lastStepNavAt = 0;
 
     this.overlay = document.getElementById('tour-overlay');
     this.spotlight = document.getElementById('tour-spotlight');
@@ -185,7 +186,10 @@ export class GuidedTour {
     this.btnSkip?.addEventListener('click', () => this.finish(true));
     this.btnClose?.addEventListener('click', () => this.finish(true));
     this.overlay.addEventListener('click', (e) => {
-      if (e.target === this.overlay) this.finish(true);
+      if (e.target === this.overlay) {
+        if (performance.now() - this._lastStepNavAt < 400) return;
+        this.finish(true);
+      }
     });
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
@@ -212,6 +216,7 @@ export class GuidedTour {
     this.savedState = this.hooks.captureState ? this.hooks.captureState() : null;
     this.active = true;
     this.index = Math.max(0, Math.min(TOUR_STEPS.length - 1, fromIndex));
+    this._lastStepNavAt = performance.now();
     this.overlay.classList.remove('hidden');
     this.overlay.setAttribute('aria-hidden', 'false');
     document.body.classList.add('tour-active');
@@ -220,6 +225,9 @@ export class GuidedTour {
 
   next() {
     if (!this.active) return;
+    const now = performance.now();
+    if (now - this._lastStepNavAt < 300) return;
+    this._lastStepNavAt = now;
     if (this.index >= TOUR_STEPS.length - 1) {
       this.finish(false);
       return;
@@ -230,6 +238,9 @@ export class GuidedTour {
 
   prev() {
     if (!this.active || this.index <= 0) return;
+    const now = performance.now();
+    if (now - this._lastStepNavAt < 300) return;
+    this._lastStepNavAt = now;
     this.index -= 1;
     this._renderStep();
   }
