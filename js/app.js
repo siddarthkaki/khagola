@@ -788,10 +788,14 @@ function renderUI(snap, hasBoundaries) {
   const localEc = $('local-eclipse-card');
   if ($('eclipse-loc-name')) $('eclipse-loc-name').textContent = shortName;
   if (nodes.eclipseStatus) {
-    eb.classList.remove('hidden');
+    const isVisibleHere = Boolean(nodes.eclipseStatus.visibleHere);
+    const hideBannerInSky = state.frameMode === 'horizon' && !isVisibleHere;
+    eb.classList.toggle('hidden', hideBannerInSky);
+    eb.classList.toggle('is-remote', !isVisibleHere);
     const ecLabel = isDeva ? nodes.eclipseStatus.labelDeva : nodes.eclipseStatus.label;
     const ecNode = isDeva ? nodes.eclipseStatus.nodeDeva : nodes.eclipseStatus.node;
-    $('eclipse-banner-text').textContent = `${ecLabel} near ${ecNode} (geo ${nodes.eclipseStatus.sepDeg.toFixed(2)}° / local ${nodes.eclipseStatus.topoSepDeg.toFixed(2)}°)`;
+    const visNote = isVisibleHere ? `Visible in ${shortName}` : `Not visible in ${shortName}`;
+    $('eclipse-banner-text').textContent = `${ecLabel} • ${ecNode} • ${visNote}`;
     localEc.classList.remove('hidden');
 
     const det = nodes.eclipseStatus.details;

@@ -741,54 +741,52 @@ export class JyotishaEngine {
 
     const geoElong = mod360(moonGeo.lonDeg - sunGeo.lonDeg);
     let eclipseStatus = null;
-    const nearNew = Math.abs(shortestAngleDeg(geoElong, 0)) < 2.2;
-    const nearFull = Math.abs(shortestAngleDeg(geoElong, 180)) < 2.2;
-    if (nearNew && sunDistToNode < 18.5) {
-      const central = sep3dDeg < 0.75 || topoSep3dDeg < 0.55;
-      const details = includeBoundaries ? this._getCachedEclipseDetails('solar', et, observer) : null;
-      const visibleHere = details ? details.visibleHere : (solarDay.isDaytime && topoSep3dDeg < 0.62);
-      const localNote = details
-        ? details.localSummary
-        : (!solarDay.isDaytime
-          ? `Not visible from ${observer.short || observer.name} (Sun below horizon — ${solarDay.solarAltitudeDeg.toFixed(1)}°)`
-          : visibleHere
-            ? `Visible from ${observer.short || observer.name}! Topocentric sep ${topoSep3dDeg.toFixed(2)}° (Sun alt +${solarDay.solarAltitudeDeg.toFixed(1)}°)`
-            : `Sun up in ${observer.short || observer.name} (+${solarDay.solarAltitudeDeg.toFixed(1)}°), topocentric sep ${topoSep3dDeg.toFixed(2)}°`);
-      eclipseStatus = {
-        type: 'solar',
-        label: central ? 'sūryagrahaṇam (Solar Eclipse Alignment!)' : 'Near Solar Eclipse Window',
-        labelDeva: central ? 'सूर्यग्रहणम् (Solar Eclipse Alignment!)' : 'Near Solar Eclipse Window',
-        node: nearestNodeName,
-        nodeDeva: nearestNodeDeva,
-        sepDeg: sep3dDeg,
-        topoSepDeg: topoSep3dDeg,
-        visibleHere,
-        localNote,
-        central,
-        details,
-      };
-    } else if (nearFull && moonDistToNode < 12.2) {
-      const central = Math.abs(180 - sep3dDeg) < 1.1;
-      const details = includeBoundaries ? this._getCachedEclipseDetails('lunar', et, observer) : null;
-      const visibleHere = details ? details.visibleHere : (moonAltDeg > -0.5);
-      const localNote = details
-        ? details.localSummary
-        : (visibleHere
-          ? `Visible from ${observer.short || observer.name}! Moon altitude +${moonAltDeg.toFixed(1)}°`
-          : `Not visible from ${observer.short || observer.name} (Moon below horizon — ${moonAltDeg.toFixed(1)}°)`);
-      eclipseStatus = {
-        type: 'lunar',
-        label: central ? 'candragrahaṇam (Lunar Eclipse Alignment!)' : 'Near Lunar Eclipse Window',
-        labelDeva: central ? 'चन्द्रग्रहणम् (Lunar Eclipse Alignment!)' : 'Near Lunar Eclipse Window',
-        node: nearestNodeName,
-        nodeDeva: nearestNodeDeva,
-        sepDeg: Math.abs(180 - sep3dDeg),
-        topoSepDeg: Math.abs(180 - topoSep3dDeg),
-        visibleHere,
-        localNote,
-        central,
-        details,
-      };
+    const nearNew = Math.abs(shortestAngleDeg(geoElong, 0)) < 2.6;
+    const nearFull = Math.abs(shortestAngleDeg(geoElong, 180)) < 2.6;
+    if (nearNew && sunDistToNode < 18.8) {
+      const details = this._getCachedEclipseDetails('solar', et, observer);
+      if (details) {
+        const tLo = Math.min(details.globalMaxEt - 3.25 * 3600, details.contacts?.c1 ? details.contacts.c1.et - 600 : Infinity);
+        const tHi = Math.max(details.globalMaxEt + 3.25 * 3600, details.contacts?.c4 ? details.contacts.c4.et + 600 : -Infinity);
+        if (et >= tLo && et <= tHi) {
+          const kind = (details.visibleHere && details.localKindInfo) ? details.localKindInfo : details.globalKindInfo;
+          eclipseStatus = {
+            type: 'solar',
+            label: `sūryagrahaṇam — ${kind.en} (${kind.iast})`,
+            labelDeva: `सूर्यग्रहणम् — ${kind.en} (${kind.deva})`,
+            node: nearestNodeName,
+            nodeDeva: nearestNodeDeva,
+            sepDeg: sep3dDeg,
+            topoSepDeg: topoSep3dDeg,
+            visibleHere: details.visibleHere,
+            localNote: details.localSummary,
+            central: details.globalKind === 'total' || details.globalKind === 'annular',
+            details,
+          };
+        }
+      }
+    } else if (nearFull && moonDistToNode < 13.5) {
+      const details = this._getCachedEclipseDetails('lunar', et, observer);
+      if (details) {
+        const tLo = (details.contacts?.p1 ? details.contacts.p1.et - 600 : details.globalMaxEt - 3.25 * 3600);
+        const tHi = (details.contacts?.p4 ? details.contacts.p4.et + 600 : details.globalMaxEt + 3.25 * 3600);
+        if (et >= tLo && et <= tHi) {
+          const kind = details.globalKindInfo;
+          eclipseStatus = {
+            type: 'lunar',
+            label: `candragrahaṇam — ${kind.en} (${kind.iast})`,
+            labelDeva: `चन्द्रग्रहणम् — ${kind.en} (${kind.deva})`,
+            node: nearestNodeName,
+            nodeDeva: nearestNodeDeva,
+            sepDeg: Math.abs(180 - sep3dDeg),
+            topoSepDeg: Math.abs(180 - topoSep3dDeg),
+            visibleHere: details.visibleHere,
+            localNote: details.localSummary,
+            central: details.globalKind === 'total',
+            details,
+          };
+        }
+      }
     }
 
     // 5. Optional exact boundary times (start/end of current Tithi, Nakshatra, Yoga)

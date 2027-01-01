@@ -741,6 +741,18 @@ body:not(.horizon-mode) .toggle-sky-only {
   border-radius: 50%;
   background: #ff4d6d;
   box-shadow: 0 0 10px #ff4d6d;
+  flex-shrink: 0;
+}
+
+.eclipse-banner.is-remote {
+  background: rgba(20, 30, 52, 0.88);
+  border-color: rgba(158, 180, 220, 0.42);
+  color: #cbd8f0;
+}
+
+.eclipse-banner.is-remote .eclipse-dot {
+  background: #8ea5cc;
+  box-shadow: none;
 }
 
 /* Floating Timeline Dock (Desktop) */
